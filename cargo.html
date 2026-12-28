@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 4</small>
+  <b>Cargo Chaos VR</b> <small>version 5</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -29,6 +29,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -222,7 +223,188 @@ function skinMaterial(tone) {
   bumpMap.colorSpace = THREE.NoColorSpace;
   return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.6, roughness: 0.52 });
 }
+// ---------- Auto-rig: a skeleton for a body model that has none ----------
+// Positions below are in the model's own space, facing -z, feet at y = -0.95.
+const RIG = { pelvis: [0, 0, 0], chest: [0, 0.33, 0], neck: [0, 0.62, 0], head: [0, 0.8, -0.02], crown: [0, 0.95, -0.02] };
+for (const [i, s] of [[0, -1], [1, 1]]) Object.assign(RIG, {
+  ['sh' + i]: [s * 0.19, 0.52, 0.01], ['el' + i]: [s * 0.285, 0.27, 0.02], ['ha' + i]: [s * 0.345, 0.04, 0],
+  ['hp' + i]: [s * 0.09, -0.03, 0], ['kn' + i]: [s * 0.12, -0.43, 0], ['an' + i]: [s * 0.135, -0.83, 0.05], ['toe' + i]: [s * 0.14, -0.92, -0.1],
+  ['idx' + i]: [s * 0.343, -0.082, -0.062], ['idx2' + i]: [s * 0.34, -0.122, -0.066], ['rest' + i]: [s * 0.343, -0.078, -0.022],
+  ['rest2' + i]: [s * 0.34, -0.118, -0.024], ['thumb' + i]: [s * 0.315, -0.012, -0.052] });
+// bones: 0 pelvis, 1 chest, 2 head, then 11 for each side
+const SIDE_BONES = ['upper', 'fore', 'hand', 'thigh', 'shin', 'foot', 'idx', 'idx2', 'rest', 'rest2', 'thumb'];
+const boneAt = (side, name) => 3 + side * SIDE_BONES.length + SIDE_BONES.indexOf(name);
+function skinWeights(pos) {
+  const count = pos.length / 3, index = new Uint16Array(count * 4), weight = new Float32Array(count * 4);
+  const ramp = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+  const distance = (p, a, b) => {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])));
+    return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t, p[2] - a[2] - d[2] * t);
+  };
+  for (let v = 0; v < count; v++) {
+    const p = [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], [x, y, z] = p, ax = Math.abs(x), side = x < 0 ? 0 : 1;
+    let list = [];
+    if (ax > 0.27 && y < 0.05 && y > -0.2) {                    // hands and fingers
+      if (ax < 0.323 && y < -0.02 && z < -0.035) {
+        const k = ramp(-0.015, -0.035, y);
+        list = [[boneAt(side, 'thumb'), k], [boneAt(side, 'hand'), 1 - k]];
+      } else {
+        const front = z < -0.043, first = ramp(-0.072, -0.092, y), second = ramp(-0.113, -0.131, y);
+        list = [[boneAt(side, 'hand'), 1 - first], [boneAt(side, front ? 'idx' : 'rest'), first * (1 - second)],
+          [boneAt(side, front ? 'idx2' : 'rest2'), first * second]];
+        const wrist = ramp(0.02, 0.05, y);
+        if (wrist > 0) list = [[boneAt(side, 'hand'), 1 - wrist], [boneAt(side, 'fore'), wrist]];
+      }
+    } else {
+      const add = (bone, a, b, r, scale = 1) => {
+        const w = scale / Math.pow(Math.max(distance(p, a, b) / r, 0.35), 7);
+        if (w > 0) list.push([bone, w]);
+      };
+      if (y > -0.2 && (ax < 0.235 || y > 0.45)) {
+        add(0, [0, -0.04, 0], [0, 0.2, 0], 0.15);
+        add(1, [0, 0.25, 0], [0, 0.56, 0], 0.16);
+      }
+      if (y > 0.58 && ax < 0.16) add(2, [0, 0.7, -0.02], [0, 0.86, -0.02], 0.1, ramp(0.6, 0.68, y) * 4);
+      for (const i of [0, 1]) {
+        if (i === side && ax > 0.165 && y > -0.02) {
+          add(boneAt(i, 'upper'), RIG['sh' + i], RIG['el' + i], 0.058);
+          add(boneAt(i, 'fore'), RIG['el' + i], RIG['ha' + i], 0.043);
+        }
+        if (y < 0.1 && ax < 0.25) {
+          const own = ramp(-0.03, 0.03, (i ? 1 : -1) * x);      // blend across the middle
+          add(boneAt(i, 'thigh'), [RIG['hp' + i][0], -0.08, 0], RIG['kn' + i], 0.082, own);
+          add(boneAt(i, 'shin'), RIG['kn' + i], RIG['an' + i], 0.052, own);
+          add(boneAt(i, 'foot'), RIG['an' + i], RIG['toe' + i], 0.048, own * (y < -0.8 ? 1 : 0));
+        }
+      }
+      if (y > 0.7) list = [[2, 1]];
+    }
+    list = list.filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    if (!list.length) list = [[0, 1]];
+    const total = list.reduce((sum, e) => sum + e[1], 0);
+    list.forEach(([bone, w], k) => { index[v * 4 + k] = bone; weight[v * 4 + k] = w / total; });
+  }
+  return { index, weight };
+}
+
+// load the model and give it skin weights
+async function loadModel() {
+  for (const file of ['realistic-male-body-model.glb', 'body.glb']) {
+    try {
+      const gltf = await new GLTFLoader().loadAsync(file);
+      let source;
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((o) => { if (o.isMesh && !source) source = o; });
+      const geo = source.geometry.clone().applyMatrix4(source.matrixWorld).rotateY(Math.PI);
+      const { index, weight } = skinWeights(geo.attributes.position.array);
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
+      geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+      return { geo, material: source.material };
+    } catch (e) { console.warn(file, e); }
+  }
+  document.getElementById('status').textContent = 'Body model not found, using basic bodies.';
+  return null;
+}
+const MODEL = await loadModel();
+const vec = (name) => new THREE.Vector3(...RIG[name]);
+const TINT = [0xffffff, 0xc49a80, 0xfff0e8, 0xdcb298];
+const BIND_HAND = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+  new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)));
+function makeRigged(n) {
+  const group = new THREE.Group();
+  scene.add(group);
+  const material = MODEL.material.clone();
+  material.color.set(TINT[n % 4]);
+  const skin = new THREE.SkinnedMesh(MODEL.geo, material);
+  skin.frustumCulled = false;
+  group.add(skin);
+  const bones = Array.from({ length: 3 + 2 * SIDE_BONES.length }, () => new THREE.Bone());
+  skin.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+  // wounds hang from these, one per bone
+  const anchors = bones.map(() => { const a = new THREE.Object3D(); a.matrixAutoUpdate = false; group.add(a); return a; });
+  // a posed copy of the surface, only refreshed when something tests for a hit
+  const baked = new THREE.BufferGeometry();
+  baked.setIndex(MODEL.geo.index);
+  baked.setAttribute('position', MODEL.geo.attributes.position.clone());
+  baked.setAttribute('uv', MODEL.geo.attributes.uv);
+  const head = new THREE.Object3D();
+  group.add(head);
+  const limbs = [-1, 1].map((s) => { const hand = new THREE.Object3D(); group.add(hand); return { s, hand, curl: [0.2, 0.2, 0.2] }; });
+  return { rig: { skin, bones, anchors, baked: new THREE.Mesh(baked, new THREE.MeshBasicMaterial()), frame: -1 },
+    solids: [], instances: [], group, head, limbs, yaw: null, phase: 0, walk: 0, last: new THREE.Vector3() };
+}
+// matrix that carries the model's surface from its rest pose onto a new position
+function boneMatrix(out, bind, at, q, axis, k, stretch) {
+  const along = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+  return out.compose(at, q.clone().multiply(along), new THREE.Vector3(k, stretch, k))
+    .multiply(new THREE.Matrix4().makeRotationFromQuaternion(along.invert()))
+    .multiply(new THREE.Matrix4().makeTranslation(-bind.x, -bind.y, -bind.z));
+}
+function poseRig(body, j, headQ, handQs, footQ) {
+  const { bones } = body.rig;
+  const k = THREE.MathUtils.clamp(((body.tall || 1.65) + 0.12) / 1.9, 0.78, 1.05);
+  const up = new THREE.Vector3(0, 1, 0);
+  const torso = basis(j.chest.clone().sub(j.pelvis), j.sh1.clone().sub(j.sh0));
+  const swing = (from, to, ref) => new THREE.Quaternion().setFromUnitVectors(from.clone().applyQuaternion(ref), to.clone().normalize()).multiply(ref);
+  const segment = (i, a, b, from, to, ref) => {
+    const rest = vec(b).sub(vec(a)), now = to.clone().sub(from);
+    const length = rest.length();
+    rest.normalize();
+    const q = swing(rest, now, ref);
+    boneMatrix(bones[i].matrixWorld, vec(a), from, q, rest, k, now.length() / length);
+    return q;
+  };
+  const rigid = (i, bind, at, q) => boneMatrix(bones[i].matrixWorld, bind, at, q, up, k, k);
+  segment(0, 'pelvis', 'chest', j.pelvis, j.chest, torso);
+  const chestQ = segment(1, 'chest', 'neck', j.chest, j.neck, torso);
+  rigid(2, vec('head'), j.head, headQ || swing(up, j.head.clone().sub(j.neck), chestQ));
+  for (const side of [0, 1]) {
+    const at = (name) => j[name + side];
+    const handQ = handQs?.[side];
+    const wrist = at('ha').clone();
+    if (handQ) wrist.add(new THREE.Vector3(0, 0, 0.07 * k).applyQuaternion(handQ));
+    const upperQ = segment(boneAt(side, 'upper'), 'sh' + side, 'el' + side, at('sh'), at('el'), torso);
+    const foreQ = segment(boneAt(side, 'fore'), 'el' + side, 'ha' + side, at('el'), wrist, upperQ);
+    const palm = vec('ha' + side).add(new THREE.Vector3(0, -0.075, -0.012));
+    rigid(boneAt(side, 'hand'), palm, at('ha'), handQ ? handQ.clone().multiply(BIND_HAND.clone().invert()) : foreQ);
+    const ankle = at('an').clone();
+    ankle.y += 0.12 * k - 0.08;
+    segment(boneAt(side, 'thigh'), 'hp' + side, 'kn' + side, at('hp'), at('kn'), torso);
+    const shinQ = segment(boneAt(side, 'shin'), 'kn' + side, 'an' + side, at('kn'), ankle, torso);
+    rigid(boneAt(side, 'foot'), vec('an' + side), ankle, footQ || shinQ);
+    body.limbs[side].hand.position.copy(at('ha'));
+    if (handQ) body.limbs[side].hand.quaternion.copy(handQ);
+    else body.limbs[side].hand.quaternion.copy(foreQ).multiply(BIND_HAND);
+  }
+  body.rig.neck = j.neck;
+}
+function finishRig(body) {
+  const { bones, anchors } = body.rig;
+  const joint = (name, x, z) => {
+    const c = vec(name);
+    return new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)
+      .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, 0, z)))
+      .multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+  };
+  body.limbs.forEach((l, side) => {
+    const hand = bones[boneAt(side, 'hand')].matrixWorld;
+    const [index, rest, thumb] = l.curl;
+    for (const [finger, amount] of [['idx', index], ['rest', rest]]) {
+      const first = bones[boneAt(side, finger)].matrixWorld;
+      first.multiplyMatrices(hand, joint(finger + side, 0, -l.s * amount * 1.25));
+      bones[boneAt(side, finger + '2')].matrixWorld.multiplyMatrices(first, joint(finger + '2' + side, 0, -l.s * amount * 1.3));
+    }
+    bones[boneAt(side, 'thumb')].matrixWorld.multiplyMatrices(hand, joint('thumb' + side, -thumb * 0.5, -l.s * thumb * 0.3));
+  });
+  // hide your own head so you don't see inside it
+  if (!body.head.visible) bones[2].matrixWorld.makeScale(0, 0, 0).setPosition(body.rig.neck);
+  anchors.forEach((a, i) => { a.matrix.copy(bones[i].matrixWorld); });
+  body.group.updateMatrixWorld(true);
+}
+
 function makeBody(n) {
+  if (MODEL) return makeRigged(n);
   const skin = skinMaterial(SKIN[n % 4]);
   const cloth = mat(texture(SHORTS[n % 4], (g) => {
     for (let i = 0; i < 256; i += 4) { g.fillStyle = '#ffffff14'; g.fillRect(i, 0, 1, 256); g.fillRect(0, i, 256, 1); }
@@ -331,6 +513,7 @@ function makeBody(n) {
   return { solids, instances, group, head, chest, belly, hips, neck, limbs, yaw: null, phase: 0, walk: 0, last: new THREE.Vector3() };
 }
 function syncInstances(body) {
+  if (body.rig) return finishRig(body);
   body.group.updateMatrixWorld(true);
   for (const { inst, shapes } of body.instances) {
     shapes.forEach((shape, i) => inst.setMatrixAt(i, shape.matrixWorld));
@@ -339,6 +522,7 @@ function syncInstances(body) {
 }
 // curls = [index finger, other three, thumb], each 0 (open) to 1 (closed)
 function curlHand(l, [index, rest, thumb]) {
+  if (l.curl) { l.curl = [index, rest, thumb]; return; }
   l.fingers.forEach((chain, i) => chain.forEach((k, n) => { k.rotation.y = l.s * (i ? rest : index) * [1.25, 1.5, 1.1][n]; }));
   l.thumb.forEach((k, n) => { k.rotation.y = l.s * thumb * [0.35, 0.6, 0.6][n]; });
 }
@@ -398,6 +582,7 @@ function basis(up, right) {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
 }
 function draw(body, j, headQ, handQs, footQ) {
+  if (body.rig) return poseRig(body, j, headQ, handQs, footQ);
   const right = j.sh1.clone().sub(j.sh0);
   const up = j.chest.clone().sub(j.pelvis).normalize();
   place(body.chest, j.chest, j.neck);
@@ -695,16 +880,37 @@ const woundMats = {
   bruise: decal((g) => { for (let i = 0; i < 9; i++) blot(g, 45 + Math.random() * 38, 45 + Math.random() * 38, 24, '#45105030'); })
 };
 const skinRay = new THREE.Raycaster();
+let frameNo = 0;
 // test a ray against the real triangles of one body
 function hitSkin(body, from, dir, far) {
   skinRay.set(from, dir);
   skinRay.far = far;
+  if (body.rig) {
+    const { skin, anchors, baked } = body.rig, geo = baked.geometry;
+    if (body.rig.frame !== frameNo) {
+      body.rig.frame = frameNo;
+      const rest = skin.geometry.attributes.position, posed = geo.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < rest.count; i++) {
+        skin.applyBoneTransform(i, v.fromBufferAttribute(rest, i));
+        posed.setXYZ(i, v.x, v.y, v.z);
+      }
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      geo.computeBoundingBox();
+    }
+    const found = skinRay.intersectObject(baked, false)[0];
+    if (!found) return null;
+    // the wound follows the bone that moves this patch of skin the most
+    const target = anchors[skin.geometry.attributes.skinIndex.getX(found.face.a)];
+    return { point: found.point, dist: found.distance, target, geometry: geo, normal: found.face.normal.clone(), sourceMatrix: new THREE.Matrix4() };
+  }
   for (const { inst } of body.instances) inst.boundingSphere = null; // they moved since last time
   const found = skinRay.intersectObjects(body.solids, false)[0];
   if (!found) return null;
   const set = body.instances.find((x) => x.inst === found.object);
   const target = set ? set.shapes[found.instanceId] : found.object;
-  return { point: found.point, dist: found.distance, target, geometry: found.object.geometry, face: found.face.normal };
+  const normal = found.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(target.matrixWorld)).normalize();
+  return { point: found.point, dist: found.distance, target, geometry: found.object.geometry, normal, sourceMatrix: target.matrixWorld };
 }
 function nearestPart(j, point) {
   let best = 0, gap = Infinity;
@@ -716,7 +922,11 @@ function nearestPart(j, point) {
   });
   return best;
 }
+const woundQueue = [];
 function addWound(person, point, dir, kind) {
+  if (woundQueue.length < 12) woundQueue.push([person, point.clone(), dir.clone(), kind]);
+}
+function placeWound(person, point, dir, kind) {
   if (!person.j) return;
   let found = hitSkin(person.body, point.clone().addScaledVector(dir, -0.15), dir, 0.4);
   if (!found) { // the copy on this headset is posed slightly differently: snap to the body
@@ -726,16 +936,16 @@ function addWound(person, point, dir, kind) {
     found = hitSkin(person.body, point.clone().addScaledVector(inward, -0.3), inward, 0.8);
   }
   if (!found) return;
-  const { target, geometry } = found;
+  const { target, geometry, normal } = found;
   const world = target.matrixWorld;
-  const normal = found.face.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(world)).normalize();
+  if (Math.abs(world.determinant()) < 1e-6) return; // your own hidden head
   const aim = new THREE.Object3D();
   aim.position.copy(found.point);
   aim.lookAt(found.point.clone().add(normal));
   const size = kind === 'cut' ? 0.11 : kind === 'bruise' ? 0.1 : 0.055;
   const source = new THREE.Mesh(geometry);
   source.matrixAutoUpdate = false;
-  source.matrixWorld.copy(world);
+  source.matrixWorld.copy(found.sourceMatrix);
   const geo = new DecalGeometry(source, found.point, aim.rotation, new THREE.Vector3(size, size, 0.06));
   // store it relative to the body part so it moves with the skin
   geo.applyMatrix4(world.clone().invert());
@@ -749,6 +959,7 @@ const woundPoint = (w) => w.target.localToWorld(w.anchor.clone());
 const woundNormal = (w) => w.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(w.target.matrixWorld)).normalize();
 function removeWound(w) { w.m.removeFromParent(); w.m.geometry.dispose(); }
 function clearWounds(person) {
+  for (let i = woundQueue.length - 1; i >= 0; i--) if (woundQueue[i][0] === person) woundQueue.splice(i, 1);
   person.wounds.forEach(removeWound);
   person.wounds = [];
 }
@@ -907,8 +1118,8 @@ function updatePerson(person, pose, dt) {
   } else person.pool = null;
 }
 function updateDummy(d, dt) {
-  const hands = [-1, 1].map((s) => ({ p: new THREE.Vector3(s * 0.27, 0.82, d.spot.z + 0.05), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)) }));
-  updatePerson(d, { head: d.spot, headQ: new THREE.Quaternion(), hands, floor: 0 }, dt);
+  const hands = [-1, 1].map((s) => ({ p: new THREE.Vector3(-s * 0.27, 0.82, d.spot.z - 0.05), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, Math.PI, 0, 'YXZ')) }));
+  updatePerson(d, { head: d.spot, headQ: new THREE.Quaternion().setFromAxisAngle(UP, Math.PI), hands, floor: 0 }, dt);
   if (d.ragdoll && d.down > 6) { d.hp = 100; d.safe = 0.5; d.body.yaw = null; }
 }
 
@@ -1278,6 +1489,8 @@ function myPose() {
 setMe(0);
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  frameNo++;
+  if (woundQueue.length) placeWound(...woundQueue.shift());
   const dt = Math.min(clock.getDelta(), 0.05);
   move(dt);
   const pose = myPose();
