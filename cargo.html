@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 10</small>
+  <b>Cargo Chaos VR</b> <small>version 9</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -557,7 +557,7 @@ function cutHands(pos, normal, uv, index, height) {
 }
 // ---------- Cargo aircraft: a round fuselage (floor at height 0, runway at -1.5) ----------
 const world = [];                     // flat things bullets can hit
-const flight = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, crashes: 0, damage: 0 };
+const flight = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, crashes: 0 };
 const flying = () => flight.speed > 0.8 || flight.y > 0.3;
 const props = [], yokes = [], levers = [];
 const moving = (x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g); return g; };
@@ -884,19 +884,6 @@ for (const z of [-19.4, -18, -16.6]) bar(arc(z, 20, 160, 0.02, 5), 0.05, metal, 
 const deckLamp = new THREE.PointLight(0xdfe8ff, 5, 8);
 deckLamp.position.set(0, 4.3, -15.2);
 scene.add(deckLamp);
-// Arcade-style aircraft damage warning beacon.
-const warningBeacon = new THREE.Group();
-warningBeacon.position.set(0, 4.05, -14.2);
-const warningBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.10, 12), gunMetal);
-warningBase.position.y = -0.08;
-warningBeacon.add(warningBase);
-const warningLensMat = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1100, emissiveIntensity: 0 });
-const warningLens = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), warningLensMat);
-warningLens.scale.y = 0.72;
-warningBeacon.add(warningLens);
-const warningLight = new THREE.PointLight(0xff1600, 0, 5);
-warningBeacon.add(warningLight);
-scene.add(warningBeacon);
 
 // ----- rear ramp: lifts shut when the plane moves -----
 const rampPivot = moving(0, 0, 12);
@@ -1706,21 +1693,6 @@ function sound(kind, at) {
   } else if (kind === 'crack') { noise(t, out, 'highpass', 4000, 0.6, 0.06); noise(t + 0.02, out, 'bandpass', 2200, 0.4, 0.08); }
   else if (kind === 'hit') { noise(t, out, 'lowpass', 450, 0.9, 0.12); noise(t, out, 'bandpass', 1400, 0.25, 0.05); }
   else noise(t, out, 'bandpass', 2600, 0.25, 0.04);
-}
-let warningAlarmTimer = 0;
-function warningBeep() {
-  if (!audio) return;
-  const t = audio.currentTime;
-  const osc = audio.createOscillator(), gain = audio.createGain();
-  osc.type = 'square';
-  osc.frequency.setValueAtTime(760, t);
-  osc.frequency.setValueAtTime(590, t + 0.12);
-  gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(0.055, t + 0.025);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(t);
-  osc.stop(t + 0.34);
 }
 function initAudio() {
   if (!audio) {
@@ -3219,18 +3191,8 @@ const ease = (value, target, rate, dt) => value + (target - value) * Math.min(1,
 const limit = (v, a = -1, b = 1) => Math.min(b, Math.max(a, v));
 let remoteControl = 0, idle = 0, crashSeen = 0, crashFlash = 0, closed = 0;
 
-let impactCooldown = 0;
 function crash() {
-  // Non-realistic arcade response: register damage, slow the aircraft and add a brief wobble.
-  if (impactCooldown > 0) return;
-  impactCooldown = 1.35;
-  flight.crashes++;
-  flight.speed *= 0.72;
-  flight.throttle *= 0.72;
-  flight.vy *= 0.55;
-  flight.ix = limit(flight.ix + (Math.random() - 0.5) * 0.55);
-  flight.iy = limit(flight.iy - 0.18);
-  flight.roll += (Math.random() - 0.5) * 0.16;
+  Object.assign(flight, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, crashes: flight.crashes + 1 });
 }
 function simulate(dt) {
   const f = flight, air = f.y > 0.05;
@@ -3364,36 +3326,17 @@ function updateFlight(dt) {
       if (cityHit(w.x, w.y, w.z) || (flight.y > 3 && w.y < GROUND)) { if (mine || isHost || !hostConn?.open) crash(); break; }
     }
   }
-  if (flight.crashes !== crashSeen) {
+  if (flight.crashes !== crashSeen) { // boom
     crashSeen = flight.crashes;
-    flight.damage = Math.min(100, flight.damage + 22);
-    crashFlash = 0.7;
-    // Small stylized sparks and dust puffs; no realistic wreckage simulation.
-    for (let i = 0; i < 34; i++) {
-      const at = new THREE.Vector3((Math.random() - 0.5) * 5.5, 1.2 + Math.random() * 3.2, -10 + Math.random() * 20);
-      flames.emit(at, scatter(1.8), { life: 0.25 + Math.random() * 0.45, size: 0.045 + Math.random() * 0.06, color: [1, 0.55, 0.12], gravity: -0.8 });
-    }
-    for (let i = 0; i < 20; i++) {
-      const at = new THREE.Vector3((Math.random() - 0.5) * 4, 1 + Math.random() * 2, -8 + Math.random() * 16);
-      puffs.emit(at, scatter(0.7), { life: 0.7 + Math.random() * 0.7, size: 0.12, grow: 1.8, color: [0.28, 0.29, 0.3], a: 0.24, drag: 2 });
-    }
-    pulseHand(null, 0.55, 180);
-  }
-  // Warning beacon flashes and a repeating cockpit alert continues while damaged.
-  warningBeacon.visible = flight.damage > 0;
-  if (flight.damage > 0) {
-    const blink = Math.sin(performance.now() * 0.012) > 0;
-    warningLensMat.emissiveIntensity = blink ? 2.4 : 0.08;
-    warningLight.intensity = blink ? 3.5 : 0.05;
-    warningAlarmTimer -= dt;
-    if (warningAlarmTimer <= 0) {
-      warningAlarmTimer = 1.05;
-      warningBeep();
-    }
-  } else {
-    warningLensMat.emissiveIntensity = 0;
-    warningLight.intensity = 0;
-    warningAlarmTimer = 0;
+    crashFlash = 2.5;
+    holding[0] = holding[1] = null;
+    sound('shotgun'); sound('glass');
+    for (let i = 0; i < 120; i++) flames.emit(new THREE.Vector3((Math.random() - 0.5) * 12, Math.random() * 4, -20 + Math.random() * 34), scatter(3),
+      { life: 0.5 + Math.random() * 1.5, size: 0.3 + Math.random() * 0.5, color: [1, 0.45, 0.1], gravity: -1 });
+    for (let i = 0; i < 60; i++) puffs.emit(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 3, head.z - 3 + Math.random() * 6), scatter(1),
+      { life: 2 + Math.random() * 2, size: 0.3, grow: 3, color: [0.15, 0.14, 0.13], a: 0.3, drag: 1 });
+    if (!me.ragdoll) me.hp = Math.max(8, me.hp - 30);
+    pulseHand(null, 1, 400);
   }
   crashFlash -= dt;
   // move the world around the plane
