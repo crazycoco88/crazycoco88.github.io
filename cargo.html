@@ -178,6 +178,119 @@ for (const x of [-1.1, 1.1]) {
 const nose = mesh(new THREE.SphereGeometry(3.2, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), hull, scene, 0, 2.2, -18.3);
 nose.scale.z = 1.4;
 nose.rotation.x = 0.15;
+// ---------- More realistic rounded cargo-bay interior ----------
+const cabinRibMat = new THREE.MeshStandardMaterial({
+  color: 0x59636c, metalness: 0.78, roughness: 0.38
+});
+const ceilingMat = new THREE.MeshStandardMaterial({
+  color: 0x7c858c, metalness: 0.58, roughness: 0.52,
+  side: THREE.DoubleSide
+});
+const railMat = new THREE.MeshStandardMaterial({
+  color: 0x343a40, metalness: 0.82, roughness: 0.32
+});
+const strapMat = new THREE.MeshStandardMaterial({
+  color: 0x353c42, metalness: 0.12, roughness: 0.88
+});
+const fastenerMat = new THREE.MeshStandardMaterial({
+  color: 0xb8bec3, metalness: 0.9, roughness: 0.25
+});
+
+// Curved overhead hoops soften the box-like cabin silhouette and suggest
+// the arched frames used inside a transport aircraft.
+function cabinArch(z, radius = 3.02, yBase = 1.05) {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = Math.PI * i / 24;
+    pts.push(new THREE.Vector3(
+      Math.cos(a) * radius,
+      yBase + Math.sin(a) * 3.0,
+      z
+    ));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return mesh(new THREE.TubeGeometry(curve, 48, 0.075, 10, false), cabinRibMat, scene);
+}
+for (let z = -15.5; z <= 12.5; z += 3) {
+  cabinArch(z);
+  // Small visible fasteners on each structural hoop.
+  for (const side of [-1, 1]) {
+    mesh(new THREE.SphereGeometry(0.035, 10, 8), fastenerMat,
+      scene, side * 2.83, 2.15, z);
+  }
+}
+
+// Curved ceiling skin between the side walls and the roof centre.
+const ceilingCurvePoints = [];
+for (let i = 0; i <= 24; i++) {
+  const a = Math.PI * i / 24;
+  ceilingCurvePoints.push(new THREE.Vector3(
+    Math.cos(a) * 2.96,
+    1.08 + Math.sin(a) * 2.94,
+    0
+  ));
+}
+const ceilingCurve = new THREE.CatmullRomCurve3(ceilingCurvePoints);
+const ceilingShape = new THREE.TubeGeometry(ceilingCurve, 48, 0.018, 6, false);
+for (let z = -17.5; z < 13; z += 0.75) {
+  const strip = mesh(ceilingShape.clone(), ceilingMat, scene, 0, 0, z);
+  strip.scale.set(1, 1, 0.5);
+}
+
+// Longitudinal overhead conduits and cable trays.
+for (const x of [-2.15, -1.25, 1.25, 2.15]) {
+  const conduit = mesh(
+    new THREE.CylinderGeometry(0.045, 0.045, 28, 12),
+    railMat, scene, x, 3.83, -2.5
+  );
+  conduit.rotation.x = Math.PI / 2;
+  for (let z = -15.5; z <= 10.5; z += 3) {
+    box(0.16, 0.055, 0.12, fastenerMat, x, 3.76, z);
+  }
+}
+
+// Recessed floor tie-down tracks, with regularly spaced attachment points.
+for (const x of [-2.35, -1.55, 1.55, 2.35]) {
+  box(0.12, 0.035, 25, railMat, x, 0.025, -2.5);
+  for (let z = -14.5; z <= 10.5; z += 0.8) {
+    box(0.075, 0.018, 0.12, fastenerMat, x, 0.047, z);
+  }
+}
+
+// Cargo restraint rails and subtle warning markings along the side walls.
+for (const side of [-1, 1]) {
+  for (const y of [0.55, 1.05, 1.55]) {
+    box(0.10, 0.075, 25, railMat, side * 2.91, y, -2.5);
+    for (let z = -14; z <= 10; z += 1.5) {
+      box(0.035, 0.11, 0.12, fastenerMat, side * 2.845, y, z);
+    }
+  }
+  for (let z = -13; z <= 10; z += 3) {
+    box(0.025, 0.12, 0.9, hazard, side * 2.79, 0.15, z);
+  }
+}
+
+// Visible cargo straps give the crates a more believable transport fit-out.
+for (const [x, z, size] of crates) {
+  for (const side of [-1, 1]) {
+    const strap = box(0.035, size + 0.12, size + 0.12, strapMat,
+      x + side * (size / 2 + 0.012), size / 2, z);
+    strap.rotation.z = side * 0.025;
+    box(0.045, 0.075, 0.11, fastenerMat,
+      x + side * (size / 2 + 0.04), size * 0.68, z);
+  }
+  box(size + 0.08, 0.035, 0.045, railMat, x, size * 0.72, z - size / 2 - 0.02);
+}
+
+// Cockpit bulkhead trim and a more substantial instrument coaming.
+for (const x of [-2.75, 2.75]) {
+  box(0.12, 1.55, 0.28, cabinRibMat, x, 3.75, -17.95);
+}
+box(5.65, 0.08, 0.18, railMat, 0, 4.48, -17.91);
+for (const x of [-2.45, -1.65, 1.65, 2.45]) {
+  mesh(new THREE.SphereGeometry(0.035, 10, 8), fastenerMat, scene, x, 4.43, -17.78);
+}
+
 // cargo
 const crates = [[1.8, -5, 1.4], [1.8, -3.4, 1.4], [-1.9, -1, 1.2], [1.6, 8, 1.6]];
 for (const [x, z, s] of crates) {
