@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 7</small>
+  <b>Cargo Chaos VR</b> <small>version 8</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -178,6 +178,13 @@ for (const x of [-1.1, 1.1]) {
 const nose = mesh(new THREE.SphereGeometry(3.2, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), hull, scene, 0, 2.2, -18.3);
 nose.scale.z = 1.4;
 nose.rotation.x = 0.15;
+// cargo
+const crates = [[1.8, -5, 1.4], [1.8, -3.4, 1.4], [-1.9, -1, 1.2], [1.6, 8, 1.6]];
+for (const [x, z, s] of crates) {
+  box(s, s, s, crate, x, s / 2, z);
+  box(s + 0.04, 0.08, 0.2, dark, x, s + 0.02, z);
+}
+
 // ---------- More realistic rounded cargo-bay interior ----------
 const cabinRibMat = new THREE.MeshStandardMaterial({
   color: 0x59636c, metalness: 0.78, roughness: 0.38
@@ -291,12 +298,6 @@ for (const x of [-2.45, -1.65, 1.65, 2.45]) {
   mesh(new THREE.SphereGeometry(0.035, 10, 8), fastenerMat, scene, x, 4.43, -17.78);
 }
 
-// cargo
-const crates = [[1.8, -5, 1.4], [1.8, -3.4, 1.4], [-1.9, -1, 1.2], [1.6, 8, 1.6]];
-for (const [x, z, s] of crates) {
-  box(s, s, s, crate, x, s / 2, z);
-  box(s + 0.04, 0.08, 0.2, dark, x, s + 0.02, z);
-}
 // runway
 const tarmac = mat(texture('#4a4c50', (g) => speckle(g, 6000, ['#00000040', '#ffffff15']), 120), 0.95, 0);
 mesh(new THREE.PlaneGeometry(600, 600), tarmac, scene, 0, -1.5, 0).rotation.x = -Math.PI / 2;
