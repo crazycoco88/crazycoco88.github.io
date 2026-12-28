@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 9</small>
+  <b>Cargo Chaos VR</b> <small>version 7</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -130,285 +130,60 @@ function mesh(geo, material, parent, x = 0, y = 0, z = 0) {
 }
 const box = (w, h, d, material, x, y, z, parent = scene) => mesh(new THREE.BoxGeometry(w, h, d), material, parent, x, y, z);
 
-// ---------- Rounded transport aircraft fuselage and detailed interior ----------
-const fuselageMetal = new THREE.MeshStandardMaterial({
-  color: 0x68737c, metalness: 0.72, roughness: 0.42, side: THREE.DoubleSide
-});
-const innerMetal = new THREE.MeshStandardMaterial({
-  color: 0x89939a, metalness: 0.48, roughness: 0.56, side: THREE.DoubleSide
-});
-const seatFabric = new THREE.MeshStandardMaterial({ color: 0x303c46, roughness: 0.92 });
-const seatFrame = new THREE.MeshStandardMaterial({ color: 0x4b555d, metalness: 0.72, roughness: 0.4 });
-const windowGlass = new THREE.MeshPhysicalMaterial({
-  color: 0x8ec9e8, metalness: 0.12, roughness: 0.12,
-  transparent: true, opacity: 0.34, transmission: 0.25
-});
-const panelDark = new THREE.MeshStandardMaterial({ color: 0x202a32, metalness: 0.45, roughness: 0.5 });
-const screenMat = new THREE.MeshStandardMaterial({
-  color: 0x102d35, emissive: 0x0b5963, emissiveIntensity: 0.45,
-  metalness: 0.2, roughness: 0.3
-});
-
-// Continuous curved fuselage roof and upper side shell. The open lower
-// section keeps the cabin visible and walkable in the existing scene.
-const shellVerts = [], shellIndices = [];
-const shellSteps = 32, shellLengthSteps = 32;
-for (let zi = 0; zi <= shellLengthSteps; zi++) {
-  const z = -18.4 + (30.2 * zi / shellLengthSteps);
-  for (let ai = 0; ai <= shellSteps; ai++) {
-    const a = 0.04 + (Math.PI - 0.08) * ai / shellSteps;
-    shellVerts.push(3.02 * Math.cos(a), 1.05 + 3.02 * Math.sin(a), z);
+// ---------- Cargo aircraft (the floor is at height 0, the runway at -1.5) ----------
+box(6, 0.2, 24, floorMat, 0, -0.1, 0);
+for (const s of [-1, 1]) {
+  box(0.2, 1.4, 30, inner, s * 3.1, 0.6, -3);          // lower wall
+  box(0.2, 1.8, 30, inner, s * 3.1, 3.7, -3);          // upper wall
+  for (let z = -18; z <= 12; z += 3) box(0.3, 1.5, 1.8, inner, s * 3.1, 2.05, z); // between windows
+  box(0.04, 1.5, 30, glass, s * 3.1, 2.05, -3);
+  for (let z = -10.5; z < 12; z += 3) box(0.18, 4.6, 0.18, dark, s * 2.93, 2.3, z); // ribs
+  for (let z = 0; z < 11; z += 1.1) box(0.5, 0.08, 0.9, dark, s * 2.7, 0.45, z); // troop seats
+  box(0.06, 0.02, 24, hazard, s * 2.3, 0.01, 0);
+  const wing = box(18, 0.35, 5, hull, s * 12, 4.9, -1);
+  wing.rotation.y = -s * 0.18;
+  for (const x of [7, 13]) {
+    const engine = mesh(new THREE.CylinderGeometry(0.85, 0.7, 3.4, 20), hull, scene, s * x, 4, -2.6 + x * 0.18);
+    engine.rotation.x = Math.PI / 2;
+    mesh(new THREE.CircleGeometry(0.72, 20), dark, scene, s * x, 4, -4.32 + x * 0.18).rotation.y = Math.PI;
+    for (let b = 0; b < 8; b++) box(0.08, 1.35, 0.03, hull, s * x, 4, -4.34 + x * 0.18).rotation.z = b * Math.PI / 8;
   }
+  box(6, 0.2, 2.6, hull, s * 4, 5.2, 14.5);            // tailplane
+  for (const z of [-2, 1.5]) mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.45, 18), dark, scene, s * 3.6, -0.95, z).rotation.z = Math.PI / 2;
 }
-for (let zi = 0; zi < shellLengthSteps; zi++) {
-  for (let ai = 0; ai < shellSteps; ai++) {
-    const a = zi * (shellSteps + 1) + ai;
-    const b = a + shellSteps + 1;
-    shellIndices.push(a, b, a + 1, b, b + 1, a + 1);
-  }
+box(6.4, 0.2, 30, hull, 0, 4.7, -3);                   // roof
+box(0.35, 5, 3.5, hull, 0, 7.2, 14);                   // tail fin
+// ramp down to the runway
+const ramp = box(5.2, 0.16, Math.hypot(6, 1.5), floorMat, 0, -0.83, 15);
+ramp.rotation.x = Math.atan2(1.5, 6);
+// stairs and flight deck
+for (let i = 0; i < 10; i++) box(1.6, 0.24 * (i + 1), 0.5, floorMat, -2, 0.12 * (i + 1), -7.25 - i * 0.5);
+box(6, 0.2, 6, floorMat, 0, 2.3, -15);
+box(4.4, 0.08, 0.08, hazard, 0.8, 3.4, -12);           // railing
+for (let x = -1.2; x <= 3; x += 1.4) box(0.07, 1, 0.07, hazard, x, 2.9, -12);
+// cockpit
+box(6, 1.2, 0.2, inner, 0, 2.9, -18.1);
+box(6, 0.5, 0.2, inner, 0, 4.45, -18.1);
+box(5.8, 1.1, 0.04, glass, 0, 3.85, -18.1);
+for (const x of [-2.9, 0, 2.9]) box(0.15, 1.1, 0.2, dark, x, 3.85, -18.1);
+box(4.6, 0.25, 0.9, dark, 0, 3.3, -17.4);              // instrument panel
+for (let i = 0; i < 14; i++) mesh(new THREE.CircleGeometry(0.09, 16), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x55ff99 : 0xffaa33 }),
+  scene, -1.95 + i * 0.3, 3.3, -16.94);
+for (const x of [-1.1, 1.1]) {
+  box(0.6, 0.12, 0.55, dark, x, 2.85, -16);
+  box(0.6, 0.8, 0.12, dark, x, 3.25, -15.7);
+  box(0.08, 0.7, 0.08, dark, x, 2.95, -16.8);
+  mesh(new THREE.TorusGeometry(0.2, 0.03, 8, 24, Math.PI * 1.4), dark, scene, x, 3.33, -16.75).rotation.z = -0.63;
 }
-const shellGeo = new THREE.BufferGeometry();
-shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellVerts, 3));
-shellGeo.setIndex(shellIndices);
-shellGeo.computeVertexNormals();
-mesh(shellGeo, fuselageMetal, scene);
-
-// Interior floor and curved side lower panels.
-box(5.95, 0.22, 30.2, floorMat, 0, -0.12, -3.2);
-for (const side of [-1, 1]) {
-  box(0.12, 1.15, 30, innerMetal, side * 2.98, 0.48, -3.2);
-  // Rounded porthole windows set into the curved side shell.
-  for (let z = -15.4; z <= 9.8; z += 3.15) {
-    const frame = mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.12, 32),
-      seatFrame, scene, side * 2.91, 2.18, z);
-    frame.rotation.z = Math.PI / 2;
-    const pane = mesh(new THREE.CircleGeometry(0.49, 32), windowGlass,
-      scene, side * 2.835, 2.18, z);
-    pane.rotation.y = side * Math.PI / 2;
-    const rim = mesh(new THREE.TorusGeometry(0.53, 0.055, 10, 32),
-      fastenerMat, scene, side * 2.82, 2.18, z);
-    rim.rotation.y = Math.PI / 2;
-  }
-}
-
-// Arched structural frames follow the rounded fuselage cross-section.
-for (let z = -17.5; z <= 10.5; z += 2.5) {
-  const points = [];
-  for (let k = 0; k <= 28; k++) {
-    const a = Math.PI * k / 28;
-    points.push(new THREE.Vector3(2.94 * Math.cos(a), 1.05 + 2.94 * Math.sin(a), z));
-  }
-  const curve = new THREE.CatmullRomCurve3(points);
-  mesh(new THREE.TubeGeometry(curve, 40, 0.065, 8, false), seatFrame, scene);
-}
-
-// Longitudinal ceiling rails, overhead utility channels and tie-down tracks.
-for (const x of [-2.1, -1.25, 1.25, 2.1]) {
-  const rail = mesh(new THREE.CylinderGeometry(0.045, 0.045, 29, 12),
-    seatFrame, scene, x, 3.65, -3.2);
-  rail.rotation.x = Math.PI / 2;
-}
-for (const x of [-2.35, -1.55, 1.55, 2.35]) {
-  box(0.11, 0.035, 25.5, seatFrame, x, 0.025, -3.2);
-  for (let z = -15.2; z <= 8.8; z += 0.8) {
-    mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 12), fastenerMat,
-      scene, x, 0.055, z);
-  }
-}
-
-// Rows of individual fold-down troop seats with curved backs, cushions,
-// tubular frames and visible restraint belts.
-for (const side of [-1, 1]) {
-  for (let z = -11.5; z <= 7.5; z += 2.15) {
-    const x = side * 2.15;
-    const seatBase = box(0.82, 0.16, 0.88, seatFabric, x, 1.05, z);
-    seatBase.rotation.x = -0.05;
-    const back = box(0.82, 1.0, 0.16, seatFabric, x, 1.62, z + 0.34);
-    back.rotation.x = -0.12;
-    for (const dx of [-0.34, 0.34]) {
-      const leg = mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.92, 10),
-        seatFrame, scene, x + dx, 0.55, z - 0.08);
-      leg.rotation.z = dx * 0.12;
-      mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8),
-        seatFrame, scene, x + dx, 1.12, z + 0.35);
-    }
-    box(0.055, 0.035, 0.72, strapMat, x, 1.16, z + 0.02);
-    box(0.13, 0.045, 0.12, fastenerMat, x, 1.18, z + 0.02);
-  }
-}
-
-// Cargo pallets and crates remain in the cabin, with rounded protective rails.
-const crates = [[1.65, -5, 1.4], [1.65, -3.1, 1.4], [-1.55, -0.8, 1.2], [1.5, 8, 1.6]];
+const nose = mesh(new THREE.SphereGeometry(3.2, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), hull, scene, 0, 2.2, -18.3);
+nose.scale.z = 1.4;
+nose.rotation.x = 0.15;
+// cargo
+const crates = [[1.8, -5, 1.4], [1.8, -3.4, 1.4], [-1.9, -1, 1.2], [1.6, 8, 1.6]];
 for (const [x, z, s] of crates) {
   box(s, s, s, crate, x, s / 2, z);
   box(s + 0.04, 0.08, 0.2, dark, x, s + 0.02, z);
-  for (const side of [-1, 1]) {
-    box(0.045, s + 0.08, 0.12, strapMat, x + side * (s / 2 + 0.015), s / 2, z);
-  }
 }
-
-// Raised flight deck, access steps and handrails.
-box(5.7, 0.22, 5.2, floorMat, 0, 2.05, -15.35);
-for (let i = 0; i < 9; i++) {
-  const step = box(1.45, 0.16, 0.48, seatFrame, -2.05, 0.16 + i * 0.19, -10.9 - i * 0.48);
-  step.rotation.x = -0.02;
-}
-for (const x of [-2.75, -1.35]) {
-  const post = mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.05, 10),
-    fastenerMat, scene, x, 2.75, -12.8);
-}
-const handrail = mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.65, 12),
-  fastenerMat, scene, -2.05, 3.25, -12.8);
-handrail.rotation.z = Math.PI / 2;
-
-// Cockpit bulkhead, broad curved-looking windshield panes and instrument deck.
-box(5.8, 1.45, 0.22, innerMetal, 0, 3.0, -18.0);
-box(5.6, 0.18, 0.25, seatFrame, 0, 4.52, -17.92);
-for (const x of [-2.0, -0.68, 0.68, 2.0]) {
-  const pane = box(1.12, 1.12, 0.055, windowGlass, x, 3.82, -17.86);
-  pane.rotation.y = x * -0.045;
-}
-for (const x of [-2.72, -1.35, 0, 1.35, 2.72]) {
-  box(0.09, 1.25, 0.18, seatFrame, x, 3.82, -17.79);
-}
-box(5.1, 0.28, 1.0, panelDark, 0, 3.12, -17.05);
-for (let i = 0; i < 12; i++) {
-  const x = -2.25 + i * 0.41;
-  box(0.29, 0.19, 0.025, screenMat, x, 3.31, -16.52);
-  mesh(new THREE.CircleGeometry(0.055, 16),
-    new THREE.MeshBasicMaterial({ color: i % 3 ? 0x62d6ad : 0xffb85c }),
-    scene, x, 3.1, -16.51);
-}
-for (const x of [-1.45, 1.45]) {
-  box(0.62, 0.12, 0.6, seatFrame, x, 2.9, -16.2);
-  box(0.55, 0.72, 0.14, seatFabric, x, 3.35, -16.35);
-  mesh(new THREE.TorusGeometry(0.2, 0.028, 8, 24),
-    fastenerMat, scene, x, 3.38, -16.2);
-}
-
-// Rounded exterior wings, engines, tailplane and tail fin.
-for (const side of [-1, 1]) {
-  const wing = mesh(new THREE.BoxGeometry(18, 0.42, 5.2, 4, 2, 3),
-    hull, scene, side * 11.2, 4.55, -1.2);
-  wing.rotation.y = -side * 0.12;
-  for (const x of [7, 13]) {
-    const engine = mesh(new THREE.CylinderGeometry(0.82, 0.92, 3.5, 32),
-      hull, scene, side * x, 4.05, -2.8 + x * 0.16);
-    engine.rotation.x = Math.PI / 2;
-    mesh(new THREE.TorusGeometry(0.77, 0.09, 12, 32), fastenerMat,
-      scene, side * x, 4.05, -4.58 + x * 0.16).rotation.y = Math.PI / 2;
-  }
-  box(6, 0.18, 2.8, hull, side * 3.5, 5.0, 14.2);
-}
-box(0.42, 5.1, 3.8, hull, 0, 6.9, 14.0);
-
-// Smooth rounded nose shell, blending the forward fuselage into the cockpit.
-const nose = mesh(new THREE.SphereGeometry(3.0, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-  hull, scene, 0, 2.25, -18.0);
-nose.scale.set(1, 1, 1.35);
-nose.rotation.x = Math.PI;
-
-// Rear loading ramp.
-const ramp = box(5.2, 0.16, Math.hypot(6, 1.5), floorMat, 0, -0.83, 15);
-ramp.rotation.x = Math.atan2(1.5, 6);
-
-
-
-// Curved overhead hoops soften the box-like cabin silhouette and suggest
-// the arched frames used inside a transport aircraft.
-function cabinArch(z, radius = 3.02, yBase = 1.05) {
-  const pts = [];
-  for (let i = 0; i <= 24; i++) {
-    const a = Math.PI * i / 24;
-    pts.push(new THREE.Vector3(
-      Math.cos(a) * radius,
-      yBase + Math.sin(a) * 3.0,
-      z
-    ));
-  }
-  const curve = new THREE.CatmullRomCurve3(pts);
-  return mesh(new THREE.TubeGeometry(curve, 48, 0.075, 10, false), cabinRibMat, scene);
-}
-for (let z = -15.5; z <= 12.5; z += 3) {
-  cabinArch(z);
-  // Small visible fasteners on each structural hoop.
-  for (const side of [-1, 1]) {
-    mesh(new THREE.SphereGeometry(0.035, 10, 8), fastenerMat,
-      scene, side * 2.83, 2.15, z);
-  }
-}
-
-// Curved ceiling skin between the side walls and the roof centre.
-const ceilingCurvePoints = [];
-for (let i = 0; i <= 24; i++) {
-  const a = Math.PI * i / 24;
-  ceilingCurvePoints.push(new THREE.Vector3(
-    Math.cos(a) * 2.96,
-    1.08 + Math.sin(a) * 2.94,
-    0
-  ));
-}
-const ceilingCurve = new THREE.CatmullRomCurve3(ceilingCurvePoints);
-const ceilingShape = new THREE.TubeGeometry(ceilingCurve, 48, 0.018, 6, false);
-for (let z = -17.5; z < 13; z += 0.75) {
-  const strip = mesh(ceilingShape.clone(), ceilingMat, scene, 0, 0, z);
-  strip.scale.set(1, 1, 0.5);
-}
-
-// Longitudinal overhead conduits and cable trays.
-for (const x of [-2.15, -1.25, 1.25, 2.15]) {
-  const conduit = mesh(
-    new THREE.CylinderGeometry(0.045, 0.045, 28, 12),
-    railMat, scene, x, 3.83, -2.5
-  );
-  conduit.rotation.x = Math.PI / 2;
-  for (let z = -15.5; z <= 10.5; z += 3) {
-    box(0.16, 0.055, 0.12, fastenerMat, x, 3.76, z);
-  }
-}
-
-// Recessed floor tie-down tracks, with regularly spaced attachment points.
-for (const x of [-2.35, -1.55, 1.55, 2.35]) {
-  box(0.12, 0.035, 25, railMat, x, 0.025, -2.5);
-  for (let z = -14.5; z <= 10.5; z += 0.8) {
-    box(0.075, 0.018, 0.12, fastenerMat, x, 0.047, z);
-  }
-}
-
-// Cargo restraint rails and subtle warning markings along the side walls.
-for (const side of [-1, 1]) {
-  for (const y of [0.55, 1.05, 1.55]) {
-    box(0.10, 0.075, 25, railMat, side * 2.91, y, -2.5);
-    for (let z = -14; z <= 10; z += 1.5) {
-      box(0.035, 0.11, 0.12, fastenerMat, side * 2.845, y, z);
-    }
-  }
-  for (let z = -13; z <= 10; z += 3) {
-    box(0.025, 0.12, 0.9, hazard, side * 2.79, 0.15, z);
-  }
-}
-
-// Visible cargo straps give the crates a more believable transport fit-out.
-for (const [x, z, size] of crates) {
-  for (const side of [-1, 1]) {
-    const strap = box(0.035, size + 0.12, size + 0.12, strapMat,
-      x + side * (size / 2 + 0.012), size / 2, z);
-    strap.rotation.z = side * 0.025;
-    box(0.045, 0.075, 0.11, fastenerMat,
-      x + side * (size / 2 + 0.04), size * 0.68, z);
-  }
-  box(size + 0.08, 0.035, 0.045, railMat, x, size * 0.72, z - size / 2 - 0.02);
-}
-
-// Cockpit bulkhead trim and a more substantial instrument coaming.
-for (const x of [-2.75, 2.75]) {
-  box(0.12, 1.55, 0.28, cabinRibMat, x, 3.75, -17.95);
-}
-box(5.65, 0.08, 0.18, railMat, 0, 4.48, -17.91);
-for (const x of [-2.45, -1.65, 1.65, 2.45]) {
-  mesh(new THREE.SphereGeometry(0.035, 10, 8), fastenerMat, scene, x, 4.43, -17.78);
-}
-
 // runway
 const tarmac = mat(texture('#4a4c50', (g) => speckle(g, 6000, ['#00000040', '#ffffff15']), 120), 0.95, 0);
 mesh(new THREE.PlaneGeometry(600, 600), tarmac, scene, 0, -1.5, 0).rotation.x = -Math.PI / 2;
