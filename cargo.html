@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b>
+  <b>Cargo Chaos VR</b> <small>version 3</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -27,6 +27,7 @@
 </div>
 <script type="module">
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -204,48 +205,139 @@ function floorAt(x, z) {
 const SKIN = ['#d9a07a', '#8d5a3c', '#f0c3a0', '#b87a55'];
 const SHORTS = ['#2f4f8f', '#8f2f38', '#2f6b4a', '#55555f'];
 const UP = new THREE.Vector3(0, 1, 0);
+// skin with blotches, pores and a matching bump map
+function skinMaterial(tone) {
+  const blobs = (g, n, colors, r) => {
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = colors[i % colors.length];
+      g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, r * (0.3 + Math.random()), 0, 7); g.fill();
+    }
+  };
+  const map = texture(tone, (g) => {
+    blobs(g, 160, ['#9a302010', '#ffd8b00e', '#4a201a0c', '#7a50700a'], 14);
+    blobs(g, 3500, ['#50201022', '#ffe8d018'], 0.9);
+  });
+  const bumpMap = texture('#808080', (g) => blobs(g, 4000, ['#50505060', '#b0b0b050'], 1.3), 2);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.6, roughness: 0.52 });
+}
 function makeBody(n) {
-  const skin = mat(texture(SKIN[n % 4], (g) => speckle(g, 5000, ['#70201012', '#ffe0c014', '#40100010'])), 0.62, 0);
+  const skin = skinMaterial(SKIN[n % 4]);
   const cloth = mat(texture(SHORTS[n % 4], (g) => {
     for (let i = 0; i < 256; i += 4) { g.fillStyle = '#ffffff14'; g.fillRect(i, 0, 1, 256); g.fillRect(0, i, 256, 1); }
   }, 2), 0.95, 0);
   const group = new THREE.Group();
   scene.add(group);
-  const ball = (r, m, parent = group) => mesh(new THREE.SphereGeometry(r, 16, 12), m, parent);
-  const bone = (r1, r2, m) => {
-    const b = mesh(new THREE.CylinderGeometry(r2, r1, 1, 14, 1, true), m, group);
-    b.userData.joints = [ball(r1, m), ball(r2, m)];
-    return b;
-  };
-  const chest = bone(0.125, 0.17, skin), belly = bone(0.135, 0.125, skin), hips = bone(0.14, 0.135, cloth), neck = bone(0.055, 0.05, skin);
-  chest.scale.z = 0.68; belly.scale.z = 0.7; hips.scale.z = 0.75;
-  for (const b of [chest, belly, hips]) for (const j of b.userData.joints) j.scale.z = b.scale.z;
   const head = new THREE.Group();
   group.add(head);
-  ball(0.11, skin, head).scale.set(0.95, 1.15, 1);
-  const hair = mat(null, 0.9, 0, 0x2a1a10);
-  mesh(new THREE.SphereGeometry(0.119, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), hair, head, 0, 0.022, 0.006);
+  const balls = new Map(), capsules = [];
+  // a stand-in object that is drawn as one instance of a shared shape
+  const proxy = (list, parent, x, y, z, sx, sy, sz) => {
+    const outer = new THREE.Object3D(), shape = new THREE.Object3D();
+    outer.position.set(x, y, z);
+    shape.scale.set(sx, sy, sz);
+    outer.add(shape);
+    parent.add(outer);
+    list.push(shape);
+    return outer;
+  };
+  const ball = (r, m, parent = group, x = 0, y = 0, z = 0) => {
+    if (parent === head) return mesh(new THREE.SphereGeometry(r, 18, 14), m, head, x, y, z);
+    if (!balls.has(m)) balls.set(m, []);
+    return proxy(balls.get(m), parent, x, y, z, r, r, r);
+  };
+  // a limb whose thickness follows muscle shape from one end to the other
+  const bone = (radii, m) => {
+    const curve = new THREE.SplineCurve(radii.map((r, i) => new THREE.Vector2(r, i / (radii.length - 1) - 0.5)));
+    const b = mesh(new THREE.LatheGeometry(curve.getPoints(18), 20), m, group);
+    b.userData.joints = [ball(radii[0] * 0.98, m), ball(radii[radii.length - 1] * 0.98, m)];
+    return b;
+  };
+  const chest = bone([0.128, 0.15, 0.178, 0.17, 0.085], skin), belly = bone([0.137, 0.124, 0.122, 0.132], skin),
+    hips = bone([0.12, 0.152, 0.148, 0.136], cloth), neck = bone([0.062, 0.05, 0.052], skin);
+  chest.scale.z = 0.66; belly.scale.z = 0.68; hips.scale.z = 0.74;
+  for (const b of [chest, belly, hips]) for (const k of b.userData.joints) k.scale.z *= b.scale.z;
+  const hair = mat(null, 0.9, 0, 0x22150c), lip = mat(null, 0.45, 0, 0x8f4a45), white = mat(null, 0.2, 0, 0xe8e4e0);
+  ball(0.102, skin, head, 0, 0.012, 0.008).scale.set(0.93, 1.12, 1.04);   // skull
+  ball(0.075, skin, head, 0, -0.045, -0.02).scale.set(0.95, 0.82, 1.02);  // jaw
+  ball(0.028, skin, head, 0, -0.085, -0.068).scale.set(1.3, 0.8, 0.9);    // chin
+  mesh(new THREE.SphereGeometry(0.108, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), hair, head, 0, 0.028, 0.012).scale.set(0.95, 1.1, 1.06);
   for (const s of [-1, 1]) {
-    ball(0.017, mat(null, 0.3, 0, 0xf4f4f4), head).position.set(s * 0.037, 0.015, -0.094);
-    ball(0.008, dark, head).position.set(s * 0.037, 0.015, -0.11);
-    ball(0.022, skin, head).position.set(s * 0.108, 0, 0);
+    ball(0.013, white, head, s * 0.033, 0.012, -0.084);
+    ball(0.006, dark, head, s * 0.033, 0.012, -0.096);
+    box(0.036, 0.009, 0.014, hair, s * 0.034, 0.036, -0.092, head).rotation.z = -s * 0.1;
+    box(0.032, 0.007, 0.012, skin, s * 0.033, 0.025, -0.092, head);        // eyelid
+    ball(0.024, skin, head, s * 0.096, -0.004, 0.01).scale.set(0.45, 1.2, 0.8); // ear
+    ball(0.026, skin, head, s * 0.045, -0.02, -0.068);                     // cheek
   }
-  mesh(new THREE.ConeGeometry(0.018, 0.045, 8), skin, head, 0, -0.015, -0.112).rotation.x = -Math.PI / 2;
-  box(0.045, 0.008, 0.01, mat(null, 0.6, 0, 0x7a3030), 0, -0.055, -0.098, head);
+  const bridge = mesh(new THREE.ConeGeometry(0.017, 0.055, 10), skin, head, 0, -0.004, -0.099);
+  bridge.rotation.x = -0.35;
+  ball(0.013, skin, head, 0, -0.027, -0.107).scale.set(1.3, 0.9, 1);
+  ball(0.012, lip, head, 0, -0.053, -0.091).scale.set(2, 0.45, 0.8);
+  ball(0.012, lip, head, 0, -0.064, -0.089).scale.set(1.7, 0.55, 0.8);
   const limbs = [-1, 1].map((s) => {
     const hand = new THREE.Group();
     group.add(hand);
-    box(0.075, 0.035, 0.1, skin, 0, 0, 0, hand);
-    for (let f = 0; f < 4; f++) box(0.015, 0.02, 0.075, skin, -0.028 + f * 0.019, -0.005, -0.08, hand);
-    box(0.02, 0.022, 0.06, skin, -s * 0.047, -0.005, -0.03, hand).rotation.y = s * 0.5;
+    ball(0.042, skin, hand, 0, 0, 0).scale.set(0.45, 1, 1.1);             // palm
+    // each finger is three joints in a chain, so it can curl
+    const finger = (y, z, len, r) => {
+      let parent = hand;
+      return [0.45, 0.32, 0.26].map((part, k) => {
+        const knuckle = new THREE.Group();
+        knuckle.position.set(0, k ? 0 : y, k ? -len * [0.45, 0.32][k - 1] : z);
+        parent.add(knuckle);
+        const rk = r * (1 - k * 0.12);
+        const seg = proxy(capsules, knuckle, 0, 0, -len * part / 2, rk, (len * part + 2 * rk) / 4, rk);
+        seg.rotation.x = Math.PI / 2;
+        parent = knuckle;
+        return knuckle;
+      });
+    };
+    const fingers = [finger(0.028, -0.038, 0.078, 0.0095), finger(0.008, -0.042, 0.088, 0.01),
+      finger(-0.012, -0.04, 0.082, 0.0095), finger(-0.031, -0.035, 0.064, 0.0085)];
+    const thumb = finger(0.034, 0.012, 0.072, 0.012);
+    thumb[0].rotation.x = 0.55;
     const foot = new THREE.Group();
     group.add(foot);
-    box(0.1, 0.065, 0.24, skin, 0, 0.033, -0.06, foot);
-    return { s, hand, foot,
-      upper: bone(0.055, 0.04, skin), fore: bone(0.04, 0.028, skin),
-      shorts: bone(0.095, 0.075, cloth), thigh: bone(0.075, 0.052, skin), shin: bone(0.055, 0.036, skin) };
+    ball(0.055, skin, foot, 0, 0.035, -0.055).scale.set(0.95, 0.58, 2.1);
+    ball(0.042, skin, foot, 0, 0.05, 0.025);
+    for (let t = 0; t < 5; t++) ball(0.016 - t * 0.0018, skin, foot, -s * (0.03 - t * 0.017), 0.018, -0.165 + t * 0.007);
+    return { s, hand, fingers, thumb, foot,
+      clav: bone([0.075, 0.062, 0.058], skin), delt: ball(0.066, skin), pec: ball(0.07, skin), glute: ball(0.085, cloth),
+      upper: bone([0.052, 0.058, 0.05, 0.039, 0.038], skin), fore: bone([0.04, 0.046, 0.037, 0.027, 0.025], skin),
+      shorts: bone([0.094, 0.094, 0.08], cloth), thigh: bone([0.082, 0.084, 0.07, 0.054, 0.052], skin),
+      shin: bone([0.052, 0.058, 0.047, 0.031, 0.032], skin) };
   });
-  return { group, head, chest, belly, hips, neck, limbs, yaw: null, phase: 0, walk: 0, last: new THREE.Vector3() };
+  const byMaterial = new Map();
+  for (const part of [...head.children]) {
+    part.updateMatrix();
+    if (!byMaterial.has(part.material)) byMaterial.set(part.material, []);
+    byMaterial.get(part.material).push(part.geometry.clone().applyMatrix4(part.matrix));
+    head.remove(part);
+  }
+  for (const [m, list] of byMaterial) mesh(mergeGeometries(list), m, head);
+  const instances = [];
+  const instance = (geo, m, shapes) => {
+    const inst = new THREE.InstancedMesh(geo, m, shapes.length);
+    inst.frustumCulled = false;
+    group.add(inst);
+    instances.push({ inst, shapes });
+  };
+  for (const [m, shapes] of balls) instance(new THREE.SphereGeometry(1, 16, 12), m, shapes);
+  instance(new THREE.CapsuleGeometry(1, 2, 3, 8), skin, capsules);
+  return { instances, group, head, chest, belly, hips, neck, limbs, yaw: null, phase: 0, walk: 0, last: new THREE.Vector3() };
+}
+function syncInstances(body) {
+  body.group.updateMatrixWorld(true);
+  for (const { inst, shapes } of body.instances) {
+    shapes.forEach((shape, i) => inst.setMatrixAt(i, shape.matrixWorld));
+    inst.instanceMatrix.needsUpdate = true;
+  }
+}
+// curls = [index finger, other three, thumb], each 0 (open) to 1 (closed)
+function curlHand(l, [index, rest, thumb]) {
+  l.fingers.forEach((chain, i) => chain.forEach((k, n) => { k.rotation.y = l.s * (i ? rest : index) * [1.25, 1.5, 1.1][n]; }));
+  l.thumb.forEach((k, n) => { k.rotation.y = l.s * thumb * [0.35, 0.6, 0.6][n]; });
 }
 function place(b, from, to) {
   const d = to.clone().sub(from), len = d.length();
@@ -326,6 +418,13 @@ function draw(body, j, headQ, handQs, footQ) {
     place(l.shin, j['kn' + i], j['an' + i]);
     l.foot.position.set(j['an' + i].x, j['an' + i].y - 0.08, j['an' + i].z);
     if (footQ) l.foot.quaternion.copy(footQ);
+    const sh = j['sh' + i], inward = j['sh' + (1 - i)].clone().sub(sh).normalize();
+    const front = new THREE.Vector3(0, 0, -1).applyQuaternion(body.chest.quaternion);
+    place(l.clav, j.neck.clone().addScaledVector(up, -0.045), sh);
+    l.delt.position.copy(sh).addScaledVector(up, -0.012);
+    l.pec.position.copy(j.chest).lerp(j.neck, 0.55).addScaledVector(inward, -0.075).addScaledVector(front, 0.085);
+    l.pec.quaternion.copy(body.chest.quaternion); l.pec.scale.set(1.15, 0.78, 0.5);
+    l.glute.position.copy(j.pelvis).addScaledVector(front, -0.055).addScaledVector(up, -0.035).addScaledVector(inward, -0.068);
   });
 }
 
@@ -371,27 +470,69 @@ function stepRagdoll(r, dt) {
 }
 
 // ---------- Sound ----------
-let audio, noiseBuffer;
+let audio, noiseBuffer, echo;
+const samples = {};
+function noise(t, out, type, freq, vol, dur) {
+  const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), v = audio.createGain();
+  src.buffer = noiseBuffer;
+  filter.type = type;
+  filter.frequency.value = freq;
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(filter).connect(v).connect(out);
+  src.start(t, Math.random() * 0.3); src.stop(t + dur);
+}
 function sound(kind, at) {
   if (!audio) return;
-  const t = audio.currentTime, v = audio.createGain();
+  const t = audio.currentTime, out = audio.createGain();
   const far = at ? camera.getWorldPosition(new THREE.Vector3()).distanceTo(at) : 0;
-  const [dur, cutoff, vol] = { pistol: [0.18, 2500, 0.5], rifle: [0.12, 3500, 0.4], shotgun: [0.4, 1400, 0.8],
-    hit: [0.12, 500, 0.6], swing: [0.15, 900, 0.15], click: [0.04, 5000, 0.2] }[kind];
-  const src = audio.createBufferSource(), filter = audio.createBiquadFilter();
-  src.buffer = noiseBuffer;
-  filter.frequency.value = cutoff;
-  v.gain.setValueAtTime(vol / (1 + far * 0.15), t);
-  v.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(filter).connect(v).connect(audio.destination);
-  src.start(t); src.stop(t + dur);
+  out.gain.value = 1 / (1 + far * 0.12);
+  out.connect(audio.destination);
+  const gun = { pistol: [1, 0.22, 170], rifle: [1.1, 0.18, 130], shotgun: [1.4, 0.45, 90] }[kind];
+  if (gun) out.connect(echo);
+  if (samples[kind]) {
+    const src = audio.createBufferSource();
+    src.buffer = samples[kind];
+    src.connect(out);
+    src.start();
+  } else if (gun) {
+    const [vol, dur, low] = gun;
+    noise(t, out, 'highpass', 2500, vol, 0.025);          // crack
+    noise(t, out, 'lowpass', low * 14, vol, dur);         // blast
+    noise(t + 0.012, out, 'bandpass', 900, vol * 0.5, dur * 0.7);
+    const o = audio.createOscillator(), v = audio.createGain(); // thump
+    o.frequency.setValueAtTime(low, t);
+    o.frequency.exponentialRampToValueAtTime(35, t + 0.14);
+    v.gain.setValueAtTime(vol, t);
+    v.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(v).connect(out); o.start(t); o.stop(t + 0.17);
+    noise(t + 0.09, out, 'bandpass', 4200, 0.07, 0.03);    // the action cycling
+  } else if (kind === 'hit') { noise(t, out, 'lowpass', 450, 0.9, 0.12); noise(t, out, 'bandpass', 1400, 0.25, 0.05); }
+  else noise(t, out, 'bandpass', 2600, 0.25, 0.04);
 }
 function initAudio() {
   if (!audio) {
     audio = new AudioContext();
-    noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const rate = audio.sampleRate;
+    noiseBuffer = audio.createBuffer(1, rate, rate);
     const d = noiseBuffer.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // echo off the metal walls of the hold
+    const tail = audio.createBuffer(2, rate * 0.9 | 0, rate);
+    for (let c = 0; c < 2; c++) {
+      const data = tail.getChannelData(c);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3.5);
+    }
+    const reverb = audio.createConvolver(), level = audio.createGain();
+    reverb.buffer = tail;
+    level.gain.value = 0.22;
+    reverb.connect(level).connect(audio.destination);
+    echo = reverb;
+    // if pistol.mp3, rifle.mp3 or shotgun.mp3 are uploaded next to the game, use them
+    for (const name of ['pistol', 'rifle', 'shotgun']) {
+      fetch(name + '.mp3').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+        .then((b) => audio.decodeAudioData(b)).then((b) => { samples[name] = b; }).catch(() => {});
+    }
   }
   audio.resume();
 }
@@ -431,22 +572,111 @@ function makeWeapon(i) {
   return g;
 }
 
-// ---------- Blood and tracers ----------
-const DROPS = 500;
-const dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 5, 4), new THREE.MeshBasicMaterial({ color: 0x8c0610 }), DROPS);
+// ---------- Wounds ----------
+function decal(draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  draw(c.getContext('2d'));
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+function blot(g, x, y, r, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  for (let a = 0; a < 6.3; a += 0.35) {
+    const k = r * (0.7 + Math.random() * 0.6);
+    g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k);
+  }
+  g.fill();
+}
+const woundMats = {
+  hole: decal((g) => {
+    blot(g, 64, 50, 27, '#7a0a0c99');
+    for (let i = 0; i < 5; i++) { g.fillStyle = '#6a0508dd'; g.fillRect(48 + Math.random() * 30, 55, 3 + Math.random() * 4, 25 + Math.random() * 45); }
+    blot(g, 64, 50, 16, '#8c0a0c'); blot(g, 64, 50, 9, '#1c0001');
+  }),
+  cut: decal((g) => {
+    blot(g, 64, 64, 18, '#7a0a0c77');
+    for (const [w, color] of [[15, '#8c0c10'], [6, '#250002']]) {
+      g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(18, 84); g.quadraticCurveTo(62, 58, 110, 40); g.stroke();
+    }
+    for (let i = 0; i < 6; i++) { g.fillStyle = '#6a0508cc'; g.fillRect(30 + i * 13, 70 - i * 6, 4, 15 + Math.random() * 30); }
+  }),
+  bruise: decal((g) => { for (let i = 0; i < 9; i++) blot(g, 45 + Math.random() * 38, 45 + Math.random() * 38, 24, '#45105030'); })
+};
+const woundGeo = new THREE.PlaneGeometry(0.085, 0.085, 1, 1);
+// visible thickness of each body part, in the same order as parts()
+const SKIN_RADIUS = [0.11, 0.054, 0.17, 0.132, 0.05, 0.039, 0.078, 0.048, 0.05, 0.039, 0.078, 0.048];
+function partFrame(person, i) {
+  const j = person.j, [a, b] = parts(j)[i];
+  const axis = i === 0 ? j.head.clone().sub(j.neck) : b.clone().sub(a);
+  return { a, b, q: basis(axis, j.sh1.clone().sub(j.sh0)) };
+}
+function addWound(person, part, point, dir, kind) {
+  const { a, b, q } = partFrame(person, part);
+  const inv = q.clone().invert();
+  const axis = b.clone().sub(a);
+  const t = axis.lengthSq() ? THREE.MathUtils.clamp(point.clone().sub(a).dot(axis) / axis.lengthSq(), 0.08, 0.92) : 0;
+  const on = a.clone().addScaledVector(axis, t);
+  // put it on the skin facing whoever caused it
+  const out = dir.clone().negate().applyQuaternion(inv);
+  if (part) out.y = 0;
+  out.normalize();
+  const r = SKIN_RADIUS[part], flat = part === 2 || part === 3 ? 0.68 : 1;
+  const offset = on.sub(a).applyQuaternion(inv).add(new THREE.Vector3(out.x * r, out.y * r, out.z * r * flat));
+  const m = mesh(woundGeo, woundMats[kind], person.body.group);
+  if (part > 3) m.scale.setScalar(0.7);
+  if (person === me && part === 0) m.visible = false; // keep your own view clear
+  person.wounds.push({ m, part, offset, out, time: kind === 'bruise' ? 0 : 9, pulse: Math.random() });
+  if (person.wounds.length > 14) person.wounds.shift().m.removeFromParent();
+}
+function placeWounds(person) {
+  for (const w of person.wounds) {
+    const { a, q } = partFrame(person, w.part);
+    const normal = w.out.clone().applyQuaternion(q);
+    w.m.position.copy(w.offset).applyQuaternion(q).add(a).addScaledVector(normal, 0.006);
+    // keep the drips pointing downward
+    w.m.lookAt(w.m.position.clone().add(normal));
+  }
+}
+function clearWounds(person) {
+  for (const w of person.wounds) w.m.removeFromParent();
+  person.wounds = [];
+}
+
+// ---------- Blood ----------
+const DROPS = 700;
+const dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.009, 6, 5),
+  new THREE.MeshStandardMaterial({ color: 0x5e0206, roughness: 0.08, metalness: 0.1 }), DROPS);
 dropMesh.frustumCulled = false;
 scene.add(dropMesh);
-const drops = Array.from({ length: DROPS }, () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), life: 0 }));
-const stainGeo = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2);
-const stainMat = new THREE.MeshStandardMaterial({ color: 0x5a040a, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false });
-const stains = Array.from({ length: 80 }, () => { const m = mesh(stainGeo, stainMat, scene, 0, -50, 0); m.scale.setScalar(0); return m; });
+const drops = Array.from({ length: DROPS }, () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), life: 0, size: 1 }));
+const splats = [0, 1, 2].map(() => decal((g) => {
+  blot(g, 64, 64, 26, '#4d0205ee'); blot(g, 58, 70, 18, '#3a0103');
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * 7, d = 25 + Math.random() * 34;
+    blot(g, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + Math.random() * 4, '#55030699');
+  }
+}));
+const stainGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+const stains = Array.from({ length: 90 }, (_, i) => { const m = mesh(stainGeo, splats[i % 3], scene, 0, -50, 0); m.scale.setScalar(0); return m; });
 let nextDrop = 0, nextStain = 0;
+function stain(x, y, z, size) {
+  const s = stains[nextStain++ % stains.length];
+  s.position.set(x, y + 0.012 + Math.random() * 0.004, z);
+  s.rotation.y = Math.random() * 7;
+  s.scale.setScalar(size);
+  return s;
+}
 function spray(p, dir, n, speed) {
   for (let i = 0; i < n; i++) {
     const d = drops[nextDrop++ % DROPS];
     d.p.copy(p);
-    d.v.randomDirection().multiplyScalar(speed * 0.5).addScaledVector(dir, speed * Math.random());
+    d.v.randomDirection().multiplyScalar(speed * 0.35 * Math.random()).addScaledVector(dir, speed * (0.3 + Math.random()));
     d.life = 2;
+    d.size = 0.4 + Math.random() * Math.random() * 1.6;
   }
 }
 const dummyObj = new THREE.Object3D();
@@ -459,15 +689,14 @@ function updateDrops(dt) {
       const f = floorAt(d.p.x, d.p.z);
       if (f !== null && d.p.y <= f + 0.01 && d.p.y > f - 0.3) {
         d.life = 0;
-        if (Math.random() < 0.35) {
-          const s = stains[nextStain++ % stains.length];
-          s.position.set(d.p.x, f + 0.012 + Math.random() * 0.004, d.p.z);
-          s.scale.setScalar(0.02 + Math.random() * 0.06);
-        }
+        if (Math.random() < 0.3) stain(d.p.x, f, d.p.z, 0.015 + Math.random() * 0.05 * d.size);
       }
     }
+    // stretch moving drops into streaks
     dummyObj.position.copy(d.p);
-    dummyObj.scale.setScalar(d.life > 0 ? 1 : 0);
+    dummyObj.lookAt(d.p.x + d.v.x, d.p.y + d.v.y, d.p.z + d.v.z);
+    const k = d.life > 0 ? d.size : 0;
+    dummyObj.scale.set(k, k, k * (1 + d.v.length() * 0.9));
     dummyObj.updateMatrix();
     dropMesh.setMatrixAt(i, dummyObj.matrix);
   });
@@ -513,30 +742,28 @@ function trace(a, b, owner) {
 // everyone sees the wound; only the person who was hit loses health
 function applyHit(person, h) {
   const point = new THREE.Vector3().fromArray(h.point), dir = new THREE.Vector3().fromArray(h.dir);
-  spray(point, dir, h.blunt ? 6 : 22, 2.5);
+  spray(point, dir, h.blunt ? 4 : 30, 2.6);
+  if (!h.blunt) spray(point, dir.clone().negate(), 10, 1.2);
   sound('hit', point);
   person.hit = { point, dir };
+  addWound(person, h.part, point, dir, h.blunt ? 'bruise' : h.cut ? 'cut' : 'hole');
   if (person.ragdoll) return;
-  if (!h.blunt) {
-    person.wounds.push({ part: h.part, offset: new THREE.Vector3().fromArray(h.offset), time: 8 });
-    if (person.wounds.length > 5) person.wounds.shift();
-  }
   if (person !== me && !person.spot) return;
   if (person.safe > 0) return;
   person.hp = Math.max(0, person.hp - h.dmg);
   if (person === me) pulseHand(null, 1, 120);
 }
-function strike(found, dmg, dir, blunt) {
-  const h = { t: 'hit', to: found.person.id, part: found.part, dmg: Math.round(dmg * found.mult), blunt: !!blunt,
+function strike(found, dmg, dir, blunt, cut) {
+  const h = { t: 'hit', to: found.person.id, part: found.part, dmg: Math.round(dmg * found.mult * 0.45), blunt: !!blunt, cut: !!cut,
     point: found.point.toArray(), dir: dir.toArray(), offset: found.offset.toArray() };
   applyHit(found.person, h);
   if (!found.person.spot) send(h);
 }
 function updatePerson(person, pose, dt) {
   person.safe -= dt;
-  person.wounds = person.wounds.filter((w) => (w.time -= dt) > 0);
+  const bleeding = person.wounds.filter((w) => (w.time -= dt) > 0);
   if (person === me || person.spot) {
-    if (person.hp > 0 && !person.ragdoll) person.hp = Math.max(0, person.hp - person.wounds.length * 0.8 * dt);
+    if (person.hp > 0 && !person.ragdoll) person.hp = Math.max(0, person.hp - bleeding.length * 0.35 * dt);
   }
   const dead = person.hp <= 0;
   if (dead && !person.ragdoll && person.j) {
@@ -544,7 +771,7 @@ function updatePerson(person, pose, dt) {
     person.ragdoll = makeRagdoll(person.j, hit.point, hit.dir, 2.5);
     person.down = 0;
   }
-  if (!dead && person.ragdoll) { person.ragdoll = null; person.wounds = []; }
+  if (!dead && person.ragdoll) { person.ragdoll = null; clearWounds(person); }
   if (person.ragdoll) {
     const r = person.ragdoll;
     person.down += dt;
@@ -556,9 +783,21 @@ function updatePerson(person, pose, dt) {
     person.j = j;
     draw(person.body, j, pose.headQ, pose.hands.map((h) => h.q), q);
   }
-  for (const w of person.wounds) {
-    if (Math.random() < dt * 8) spray(parts(person.j)[w.part][0].clone().add(w.offset), new THREE.Vector3(0, -1, 0), 1, 0.3);
+  person.body.limbs.forEach((l, i) => curlHand(l, person.ragdoll ? [0.3, 0.3, 0.2] : pose.hands[i].c || [0.25, 0.3, 0.2]));
+  syncInstances(person.body);
+  placeWounds(person);
+  for (const w of bleeding) {
+    // spurts in time with a heartbeat, weaker as the wound clots
+    w.pulse += dt * 1.6;
+    if (w.pulse > 1) { w.pulse = 0; spray(w.m.position, w.out.clone().applyQuaternion(partFrame(person, w.part).q), Math.ceil(w.time / 2), 0.7); }
+    if (Math.random() < dt * 6) spray(w.m.position, new THREE.Vector3(0, -1, 0), 1, 0.15);
   }
+  // a pool spreads under a fallen body
+  if (person.ragdoll && person.wounds.some((w) => w.time > -20 && w.m.material !== woundMats.bruise)) {
+    const c = person.j.chest, f = floorAt(c.x, c.z);
+    if (f !== null && !person.pool && person.down > 1) person.pool = stain(c.x, f, c.z, 0.05);
+    if (person.pool && person.pool.scale.x < 0.55) person.pool.scale.addScalar(dt * 0.07);
+  } else person.pool = null;
 }
 function updateDummy(d, dt) {
   const hands = [-1, 1].map((s) => ({ p: new THREE.Vector3(s * 0.27, 0.82, d.spot.z + 0.05), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)) }));
@@ -618,7 +857,7 @@ function drawMenu() {
 function drawHud() {
   const w = WEAPONS[equipped];
   const ammoText = !w.gun ? '' : reloading > 0 ? 'Reloading...' : ammo + ' / ∞';
-  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp)}${me.wounds.length ? ' bleeding' : ''}   ${ammoText}`;
+  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp)}${me.wounds.some((w) => w.time > 0) ? ' bleeding' : ''}   ${ammoText}`;
   if (text === hud.shown) return;
   hud.shown = text;
   const g = hud.g;
@@ -714,7 +953,7 @@ function combat(dt) {
       const found = trace(from.clone(), tip, me);
       if (found && !(swingCooldown.get(found.person.id) > 0)) {
         swingCooldown.set(found.person.id, 0.45);
-        strike(found, w.dmg * Math.min(1.5, speed / 4), dir, w.blunt);
+        strike(found, w.dmg * Math.min(1.5, speed / 4), dir, w.blunt, !w.blunt);
         pulseHand('right', 1, 90);
       }
     }
@@ -743,6 +982,7 @@ const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFi
 function setMe(n) {
   myNumber = n;
   if (me.body) scene.remove(me.body.group);
+  me.wounds = [];
   me.body = makeBody(n);
   me.body.head.visible = false; // so you don't see the inside of your own face
   respawn();
@@ -753,7 +993,8 @@ function respawn() {
   rig.position.set(rig.position.x + x - head.x, 0, rig.position.z + z - head.z);
   rig.updateMatrixWorld(true);
   floor = 0;
-  Object.assign(me, { hp: 100, wounds: [], ragdoll: null, safe: 3, hit: null });
+  clearWounds(me);
+  Object.assign(me, { hp: 100, ragdoll: null, safe: 3, hit: null });
   me.body.yaw = null;
 }
 function send(m) {
@@ -780,11 +1021,11 @@ function receive(m) {
     if (person && nums(m.point, 3) && nums(m.dir, 3) && nums(m.offset, 3) && Number.isFinite(m.dmg) && m.part >= 0 && m.part < 12) applyHit(person, m);
     return;
   }
-  if (m?.t !== 'pose' || !nums(m.d, 24)) return;
+  if (m?.t !== 'pose' || !nums(m.d, 30)) return;
   let o = others.get(m.id);
   const v = (i) => new THREE.Vector3().fromArray(m.d, i);
   const r = (i) => new THREE.Quaternion().fromArray(m.d, i);
-  const pose = { head: v(0), headQ: r(3), hands: [{ p: v(7), q: r(10) }, { p: v(14), q: r(17) }], floor: m.d[21] };
+  const pose = { head: v(0), headQ: r(3), hands: [{ p: v(7), q: r(10), c: m.d.slice(24, 27) }, { p: v(14), q: r(17), c: m.d.slice(27, 30) }], floor: m.d[21] };
   if (!o) { o = Object.assign(newPerson(m.id, makeBody(m.n | 0)), { pose, weapon: 0 }); others.set(m.id, o); }
   o.target = pose;
   o.hp = m.d[22];
@@ -894,13 +1135,20 @@ function myPose() {
     const p = new THREE.Vector3(), q = new THREE.Quaternion();
     if (grip && renderer.xr.isPresenting) {
       grip.getWorldPosition(p);
-      grip.getWorldQuaternion(q);
-      q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.7, 0, 0)));
+      (aimOf(side) || grip).getWorldQuaternion(q);
     } else {
       p.set(i ? 0.28 : -0.28, 0.8, 0).applyAxisAngle(UP, rig.rotation.y).add(new THREE.Vector3(head.x, floor, head.z));
     }
     return { p, q };
   });
+  const curls = ['left', 'right'].map((side) => {
+    const pad = [...(renderer.xr.getSession()?.inputSources ?? [])].find((s) => s.handedness === side)?.gamepad;
+    const armed = side === 'right' && equipped > 0;
+    const trigger = pad?.buttons[0]?.value ?? 0, squeeze = pad?.buttons[1]?.value ?? 0;
+    const thumbDown = [2, 3, 4, 5].some((i) => pad?.buttons[i]?.touched);
+    return armed ? [0.35 + trigger * 0.45, 0.95, 0.8] : [0.12 + trigger * 0.85, 0.15 + squeeze * 0.8, thumbDown ? 0.8 : 0.15];
+  });
+  hands.forEach((h, i) => { h.c = curls[i]; });
   return { head: head.clone(), headQ: headQ.clone(), hands, floor: rig.position.y };
 }
 
@@ -918,7 +1166,7 @@ renderer.setAnimationLoop(() => {
   for (const o of others.values()) {
     const a = o.pose, b = o.target;
     a.head.lerp(b.head, k); a.headQ.slerp(b.headQ, k);
-    a.hands.forEach((h, i) => { h.p.lerp(b.hands[i].p, k); h.q.slerp(b.hands[i].q, k); });
+    a.hands.forEach((h, i) => { h.c = b.hands[i].c; h.p.lerp(b.hands[i].p, k); h.q.slerp(b.hands[i].q, k); });
     a.floor += (b.floor - a.floor) * k;
     updatePerson(o, a, dt);
     if (o.held) o.held.visible = !o.ragdoll;
@@ -939,7 +1187,7 @@ renderer.setAnimationLoop(() => {
   if (sendTimer <= 0 && peer) {
     sendTimer = 1 / 20;
     send({ t: 'pose', n: myNumber, d: [...pose.head.toArray(), ...pose.headQ.toArray(),
-      ...pose.hands.flatMap((h) => [...h.p.toArray(), ...h.q.toArray()]), pose.floor, me.hp, equipped] });
+      ...pose.hands.flatMap((h) => [...h.p.toArray(), ...h.q.toArray()]), pose.floor, me.hp, equipped, ...pose.hands[0].c, ...pose.hands[1].c] });
   }
   renderer.render(scene, camera);
 });
