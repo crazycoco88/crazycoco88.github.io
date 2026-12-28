@@ -23,7 +23,7 @@
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
-  <small>Left stick: walk. Right stick: smooth turn.</small>
+  <small>Left stick: walk. Right stick: turn. X: weapon menu. Right trigger: select or fire. Swing to use melee.</small>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -265,79 +265,500 @@ function joint(root, end, a, b, bend) {
   const side = bend.clone().addScaledVector(d, -bend.dot(d)).normalize();
   return root.clone().addScaledVector(d, along).addScaledVector(side, out);
 }
-// pose = { head, headQ, hands: [{p, q}, {p, q}], floor }
-function animate(body, pose, dt) {
+// pose = { head, headQ, hands: [{p, q}, {p, q}], floor }  ->  skeleton points
+function skeleton(body, pose, dt) {
   const e = new THREE.Euler().setFromQuaternion(pose.headQ, 'YXZ');
   if (body.yaw === null) { body.yaw = e.y; body.last.copy(pose.head); }
   body.yaw += Math.atan2(Math.sin(e.y - body.yaw), Math.cos(e.y - body.yaw)) * Math.min(1, 6 * dt);
   const q = new THREE.Quaternion().setFromAxisAngle(UP, body.yaw);
   const at = (x, y, z) => new THREE.Vector3(x, 0, z).applyQuaternion(q).add(new THREE.Vector3(pose.head.x, y, pose.head.z));
   const h = Math.max(pose.head.y - pose.floor, 0.5), f = pose.floor;
-  const neckY = pose.head.y - 0.14;
-  // learn this player's standing height so their legs fit them
   if (!body.tall || h > body.tall) body.tall = h;
   else if (h > body.tall - 0.2) body.tall += (h - body.tall) * Math.min(1, 0.5 * dt);
+  const neckY = pose.head.y - 0.14;
   const hipY = f + Math.max(0.25, Math.min(0.94, h - 0.65));
-  // leg length matches the standing pose, so knees only bend when you crouch
   const leg = Math.max(0.5, Math.min(0.94, body.tall - 0.65) - 0.11) * 1.005;
-  const chestLow = at(0, hipY + (neckY - hipY) * 0.5, 0.1), neckBase = at(0, neckY - 0.04, 0.09);
-  place(body.chest, chestLow, neckBase);
-  place(body.belly, at(0, hipY + 0.08, 0.1), chestLow);
-  place(body.hips, at(0, hipY - 0.06, 0.1), at(0, hipY + 0.1, 0.1));
-  place(body.neck, neckBase, at(0, pose.head.y - 0.07, 0.03));
-  for (const b of [body.chest, body.belly, body.hips]) for (const j of b.userData.joints) j.quaternion.copy(q);
-  body.chest.quaternion.multiply(q); body.belly.quaternion.copy(q); body.hips.quaternion.copy(q);
-  body.head.position.copy(pose.head);
-  body.head.quaternion.copy(pose.headQ);
-
   const moved = Math.hypot(pose.head.x - body.last.x, pose.head.z - body.last.z);
   body.last.copy(pose.head);
   body.walk += ((moved / Math.max(dt, 0.001) > 0.25 ? 1 : 0) - body.walk) * Math.min(1, 8 * dt);
   body.phase += Math.min(moved, 0.2) * 4.5;
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-  body.limbs.forEach((l, i) => {
-    const shoulder = at(l.s * 0.2, neckY - 0.09, 0.09);
-    const hand = pose.hands[i];
-    const bend = new THREE.Vector3(l.s * 0.6, -0.5, 0.8).applyQuaternion(q);
-    const elbow = joint(shoulder, hand.p, 0.31, 0.29, bend);
+  const j = { head: pose.head.clone(), neck: at(0, neckY - 0.04, 0.09), chest: at(0, hipY + (neckY - hipY) * 0.5, 0.1), pelvis: at(0, hipY, 0.1) };
+  [-1, 1].forEach((s, i) => {
+    const shoulder = at(s * 0.2, neckY - 0.09, 0.09), hand = pose.hands[i];
+    const elbow = joint(shoulder, hand.p, 0.31, 0.29, new THREE.Vector3(s * 0.6, -0.5, 0.8).applyQuaternion(q));
     const wrist = elbow.clone().add(hand.p.clone().sub(elbow).setLength(0.29));
-    place(l.upper, shoulder, elbow);
-    place(l.fore, elbow, wrist);
-    l.hand.position.copy(wrist);
-    l.hand.quaternion.copy(hand.q);
     const swing = Math.sin(body.phase + i * Math.PI) * body.walk;
-    const hip = at(l.s * 0.095, hipY - 0.03, 0.1);
-    const ankle = at(l.s * 0.12, f + 0.08 + Math.max(0, Math.cos(body.phase + i * Math.PI)) * 0.1 * body.walk, 0.1).addScaledVector(forward, swing * 0.28);
+    const hip = at(s * 0.095, hipY - 0.03, 0.1);
+    const ankle = at(s * 0.12, f + 0.08 + Math.max(0, Math.cos(body.phase + i * Math.PI)) * 0.1 * body.walk, 0.1).addScaledVector(forward, swing * 0.28);
     ankle.sub(hip).clampLength(0, leg).add(hip);
-    const knee = joint(hip, ankle, leg * 0.51, leg * 0.49, forward);
-    place(l.shorts, hip, hip.clone().lerp(knee, 0.42));
-    place(l.thigh, hip, knee);
-    place(l.shin, knee, ankle);
-    l.foot.position.set(ankle.x, ankle.y - 0.08, ankle.z);
-    l.foot.quaternion.copy(q);
+    Object.assign(j, { ['sh' + i]: shoulder, ['el' + i]: elbow, ['ha' + i]: wrist, ['hp' + i]: hip,
+      ['kn' + i]: joint(hip, ankle, leg * 0.51, leg * 0.49, forward), ['an' + i]: ankle });
+  });
+  return { j, q };
+}
+function basis(up, right) {
+  const y = up.clone().normalize();
+  const x = right.clone().addScaledVector(y, -right.dot(y)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+}
+function draw(body, j, headQ, handQs, footQ) {
+  const right = j.sh1.clone().sub(j.sh0);
+  const up = j.chest.clone().sub(j.pelvis).normalize();
+  place(body.chest, j.chest, j.neck);
+  place(body.belly, j.pelvis.clone().addScaledVector(up, 0.08), j.chest);
+  place(body.hips, j.pelvis.clone().addScaledVector(up, -0.06), j.pelvis.clone().addScaledVector(up, 0.1));
+  for (const b of [body.chest, body.belly, body.hips]) {
+    b.quaternion.copy(basis(new THREE.Vector3(0, 1, 0).applyQuaternion(b.quaternion), right));
+    for (const k of b.userData.joints) k.quaternion.copy(b.quaternion);
+  }
+  place(body.neck, j.neck, j.neck.clone().lerp(j.head, 0.7));
+  body.head.position.copy(j.head);
+  body.head.quaternion.copy(headQ || basis(j.head.clone().sub(j.neck), right));
+  body.limbs.forEach((l, i) => {
+    place(l.upper, j['sh' + i], j['el' + i]);
+    place(l.fore, j['el' + i], j['ha' + i]);
+    l.hand.position.copy(j['ha' + i]);
+    if (handQs) l.hand.quaternion.copy(handQs[i]);
+    else l.hand.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), j['ha' + i].clone().sub(j['el' + i]).normalize());
+    place(l.shorts, j['hp' + i], j['hp' + i].clone().lerp(j['kn' + i], 0.42));
+    place(l.thigh, j['hp' + i], j['kn' + i]);
+    place(l.shin, j['kn' + i], j['an' + i]);
+    l.foot.position.set(j['an' + i].x, j['an' + i].y - 0.08, j['an' + i].z);
+    if (footQ) l.foot.quaternion.copy(footQ);
   });
 }
 
+// ---------- Ragdoll (verlet points held together by sticks) ----------
+const STICKS = [['head', 'neck'], ['neck', 'chest'], ['chest', 'pelvis'], ['head', 'chest'], ['neck', 'pelvis'],
+  ['sh0', 'sh1'], ['sh0', 'neck'], ['sh1', 'neck'], ['sh0', 'chest'], ['sh1', 'chest'], ['sh0', 'pelvis'], ['sh1', 'pelvis'],
+  ['hp0', 'hp1'], ['hp0', 'pelvis'], ['hp1', 'pelvis'], ['hp0', 'chest'], ['hp1', 'chest']];
+for (const i of [0, 1]) STICKS.push(['sh' + i, 'el' + i], ['el' + i, 'ha' + i], ['hp' + i, 'kn' + i], ['kn' + i, 'an' + i]);
+function makeRagdoll(j, point, dir, force) {
+  const pts = {};
+  for (const [name, p] of Object.entries(j)) {
+    const push = Math.max(0, 1 - p.distanceTo(point) / 0.8) * force + force * 0.25;
+    pts[name] = { p: p.clone(), old: p.clone().addScaledVector(dir, -push / 60) };
+  }
+  return { pts, time: 0, acc: 0, sticks: STICKS.map(([a, b]) => [pts[a], pts[b], j[a].distanceTo(j[b])]) };
+}
+function stepRagdoll(r, dt) {
+  r.acc = Math.min(r.acc + dt, 0.1);
+  while (r.acc >= 1 / 60) {
+    r.acc -= 1 / 60;
+    for (const n of Object.values(r.pts)) {
+      const v = n.p.clone().sub(n.old).multiplyScalar(0.99);
+      n.old.copy(n.p);
+      n.p.add(v);
+      n.p.y -= 9.8 / 3600;
+    }
+    for (let it = 0; it < 6; it++) {
+      for (const [a, b, len] of r.sticks) {
+        const d = b.p.clone().sub(a.p), l = d.length() || 0.001;
+        d.multiplyScalar((l - len) / l * 0.5);
+        a.p.add(d); b.p.sub(d);
+      }
+      for (const n of Object.values(r.pts)) {
+        let f = floorAt(n.p.x, n.p.z);
+        if (f === null || f - n.old.y > 0.4) { n.p.x = n.old.x; n.p.z = n.old.z; f = floorAt(n.p.x, n.p.z); }
+        if (f !== null && n.p.y < f + 0.07) {
+          n.p.y = f + 0.07;
+          n.old.x += (n.p.x - n.old.x) * 0.25; n.old.z += (n.p.z - n.old.z) * 0.25;
+        }
+      }
+    }
+  }
+}
+
+// ---------- Sound ----------
+let audio, noiseBuffer;
+function sound(kind, at) {
+  if (!audio) return;
+  const t = audio.currentTime, v = audio.createGain();
+  const far = at ? camera.getWorldPosition(new THREE.Vector3()).distanceTo(at) : 0;
+  const [dur, cutoff, vol] = { pistol: [0.18, 2500, 0.5], rifle: [0.12, 3500, 0.4], shotgun: [0.4, 1400, 0.8],
+    hit: [0.12, 500, 0.6], swing: [0.15, 900, 0.15], click: [0.04, 5000, 0.2] }[kind];
+  const src = audio.createBufferSource(), filter = audio.createBiquadFilter();
+  src.buffer = noiseBuffer;
+  filter.frequency.value = cutoff;
+  v.gain.setValueAtTime(vol / (1 + far * 0.15), t);
+  v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(filter).connect(v).connect(audio.destination);
+  src.start(t); src.stop(t + dur);
+}
+function initAudio() {
+  if (!audio) {
+    audio = new AudioContext();
+    noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const d = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  audio.resume();
+}
+addEventListener('pointerdown', initAudio);
+renderer.xr.addEventListener('sessionstart', initAudio);
+
+// ---------- Weapons ----------
+const WEAPONS = [
+  { name: 'Empty hands' },
+  { name: 'Pistol', gun: true, dmg: 25, mag: 12, rate: 0.2, reload: 1.2, pellets: 1, spread: 0.008, length: 0.22 },
+  { name: 'Rifle', gun: true, auto: true, dmg: 18, mag: 30, rate: 0.1, reload: 1.8, pellets: 1, spread: 0.018, length: 0.7 },
+  { name: 'Shotgun', gun: true, dmg: 11, mag: 6, rate: 0.8, reload: 2.2, pellets: 8, spread: 0.06, length: 0.65 },
+  { name: 'Knife', dmg: 30, length: 0.28 },
+  { name: 'Machete', dmg: 45, length: 0.55 },
+  { name: 'Baseball bat', dmg: 30, length: 0.8, blunt: true }
+];
+const steel = new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.25, metalness: 0.95 });
+const gunMetal = new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.4, metalness: 0.8 });
+const wood = mat(crateTex, 0.6, 0);
+function makeWeapon(i) {
+  const w = WEAPONS[i], g = new THREE.Group();
+  if (!w?.length) return g;
+  if (w.gun) {
+    box(0.04, 0.06, w.length, gunMetal, 0, 0.02, -w.length / 2 + 0.05, g);
+    box(0.035, 0.11, 0.05, gunMetal, 0, -0.05, 0.03, g).rotation.x = -0.25;
+    mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 10), steel, g, 0, 0.03, -w.length + 0.02).rotation.x = Math.PI / 2;
+    if (w.length > 0.4) {
+      box(0.04, 0.08, 0.2, wood, 0, -0.01, 0.17, g);
+      box(0.03, 0.14, 0.05, gunMetal, 0, -0.07, -0.14, g);
+    }
+  } else if (w.blunt) {
+    mesh(new THREE.CylinderGeometry(0.036, 0.018, w.length, 12), wood, g, 0, 0, -w.length / 2 + 0.1).rotation.x = -Math.PI / 2;
+  } else {
+    box(0.03, 0.035, 0.12, gunMetal, 0, 0, 0.02, g);
+    box(0.008, w.length > 0.4 ? 0.07 : 0.035, w.length, steel, 0, 0.005, -w.length / 2 - 0.04, g);
+  }
+  return g;
+}
+
+// ---------- Blood and tracers ----------
+const DROPS = 500;
+const dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 5, 4), new THREE.MeshBasicMaterial({ color: 0x8c0610 }), DROPS);
+dropMesh.frustumCulled = false;
+scene.add(dropMesh);
+const drops = Array.from({ length: DROPS }, () => ({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), life: 0 }));
+const stainGeo = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2);
+const stainMat = new THREE.MeshStandardMaterial({ color: 0x5a040a, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false });
+const stains = Array.from({ length: 80 }, () => { const m = mesh(stainGeo, stainMat, scene, 0, -50, 0); m.scale.setScalar(0); return m; });
+let nextDrop = 0, nextStain = 0;
+function spray(p, dir, n, speed) {
+  for (let i = 0; i < n; i++) {
+    const d = drops[nextDrop++ % DROPS];
+    d.p.copy(p);
+    d.v.randomDirection().multiplyScalar(speed * 0.5).addScaledVector(dir, speed * Math.random());
+    d.life = 2;
+  }
+}
+const dummyObj = new THREE.Object3D();
+function updateDrops(dt) {
+  drops.forEach((d, i) => {
+    if (d.life > 0) {
+      d.life -= dt;
+      d.v.y -= 9.8 * dt;
+      d.p.addScaledVector(d.v, dt);
+      const f = floorAt(d.p.x, d.p.z);
+      if (f !== null && d.p.y <= f + 0.01 && d.p.y > f - 0.3) {
+        d.life = 0;
+        if (Math.random() < 0.35) {
+          const s = stains[nextStain++ % stains.length];
+          s.position.set(d.p.x, f + 0.012 + Math.random() * 0.004, d.p.z);
+          s.scale.setScalar(0.02 + Math.random() * 0.06);
+        }
+      }
+    }
+    dummyObj.position.copy(d.p);
+    dummyObj.scale.setScalar(d.life > 0 ? 1 : 0);
+    dummyObj.updateMatrix();
+    dropMesh.setMatrixAt(i, dummyObj.matrix);
+  });
+  dropMesh.instanceMatrix.needsUpdate = true;
+}
+const tracers = [];
+function tracer(from, to) {
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffd880 }));
+  scene.add(line);
+  tracers.push({ line, life: 0.06 });
+}
+
+// ---------- People: you, your friends and the dummies ----------
+const SPOTS = [[0, 4], [1, 5], [-1, 6], [0, 7]];
+const newPerson = (id, body) => ({ id, body, hp: 100, bleed: 0, wounds: [], ragdoll: null, down: 0, safe: 2, j: null, hit: null });
+const me = newPerson('host', null);
+const dummies = [-3, -9].map((z, i) => {
+  const p = newPerson('dummy' + i, makeBody(2 + i));
+  p.spot = new THREE.Vector3(0, 1.68, z);
+  return p;
+});
+const people = () => [me, ...others.values(), ...dummies];
+function parts(j) {
+  return [[j.head, j.head, 0.12, 3], [j.neck, j.head, 0.06, 2], [j.neck, j.chest, 0.17, 1], [j.chest, j.pelvis, 0.15, 1],
+    ...[0, 1].flatMap((i) => [[j['sh' + i], j['el' + i], 0.06, 0.6], [j['el' + i], j['ha' + i], 0.05, 0.5],
+      [j['hp' + i], j['kn' + i], 0.085, 0.7], [j['kn' + i], j['an' + i], 0.065, 0.55]])];
+}
+// nearest body part touched by the segment from a to b
+function trace(a, b, owner) {
+  const ray = new THREE.Ray(a, b.clone().sub(a).normalize()), max = a.distanceTo(b);
+  const onRay = new THREE.Vector3(), onPart = new THREE.Vector3();
+  let best = null;
+  for (const person of people()) {
+    if (person === owner || !person.j) continue;
+    parts(person.j).forEach(([p0, p1, radius, mult], part) => {
+      if (Math.sqrt(ray.distanceSqToSegment(p0, p1, onRay, onPart)) > radius) return;
+      const dist = a.distanceTo(onRay);
+      if (dist <= max && (!best || dist < best.dist)) best = { person, part, mult, dist, point: onRay.clone(), offset: onRay.clone().sub(p0) };
+    });
+  }
+  return best;
+}
+// everyone sees the wound; only the person who was hit loses health
+function applyHit(person, h) {
+  const point = new THREE.Vector3().fromArray(h.point), dir = new THREE.Vector3().fromArray(h.dir);
+  spray(point, dir, h.blunt ? 6 : 22, 2.5);
+  sound('hit', point);
+  person.hit = { point, dir };
+  if (person.ragdoll) return;
+  if (!h.blunt) {
+    person.wounds.push({ part: h.part, offset: new THREE.Vector3().fromArray(h.offset), time: 8 });
+    if (person.wounds.length > 5) person.wounds.shift();
+  }
+  if (person !== me && !person.spot) return;
+  if (person.safe > 0) return;
+  person.hp = Math.max(0, person.hp - h.dmg);
+  if (person === me) pulseHand(null, 1, 120);
+}
+function strike(found, dmg, dir, blunt) {
+  const h = { t: 'hit', to: found.person.id, part: found.part, dmg: Math.round(dmg * found.mult), blunt: !!blunt,
+    point: found.point.toArray(), dir: dir.toArray(), offset: found.offset.toArray() };
+  applyHit(found.person, h);
+  if (!found.person.spot) send(h);
+}
+function updatePerson(person, pose, dt) {
+  person.safe -= dt;
+  person.wounds = person.wounds.filter((w) => (w.time -= dt) > 0);
+  if (person === me || person.spot) {
+    if (person.hp > 0 && !person.ragdoll) person.hp = Math.max(0, person.hp - person.wounds.length * 0.8 * dt);
+  }
+  const dead = person.hp <= 0;
+  if (dead && !person.ragdoll && person.j) {
+    const hit = person.hit || { point: person.j.chest, dir: new THREE.Vector3(0, 0, 1) };
+    person.ragdoll = makeRagdoll(person.j, hit.point, hit.dir, 2.5);
+    person.down = 0;
+  }
+  if (!dead && person.ragdoll) { person.ragdoll = null; person.wounds = []; }
+  if (person.ragdoll) {
+    const r = person.ragdoll;
+    person.down += dt;
+    stepRagdoll(r, dt);
+    person.j = Object.fromEntries(Object.entries(r.pts).map(([k, n]) => [k, n.p]));
+    draw(person.body, person.j, null, null, null);
+  } else {
+    const { j, q } = skeleton(person.body, pose, dt);
+    person.j = j;
+    draw(person.body, j, pose.headQ, pose.hands.map((h) => h.q), q);
+  }
+  for (const w of person.wounds) {
+    if (Math.random() < dt * 8) spray(parts(person.j)[w.part][0].clone().add(w.offset), new THREE.Vector3(0, -1, 0), 1, 0.3);
+  }
+}
+function updateDummy(d, dt) {
+  const hands = [-1, 1].map((s) => ({ p: new THREE.Vector3(s * 0.27, 0.82, d.spot.z + 0.05), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)) }));
+  updatePerson(d, { head: d.spot, headQ: new THREE.Quaternion(), hands, floor: 0 }, dt);
+  if (d.ragdoll && d.down > 6) { d.hp = 100; d.safe = 0.5; d.body.yaw = null; }
+}
+
+// ---------- Weapon menu (X on the left controller) ----------
+function panel(w, h, pw, ph) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false, fog: false }));
+  m.renderOrder = 20;
+  return { m, g: canvas.getContext('2d'), tex, shown: '' };
+}
+const menu = panel(384, 448, 0.48, 0.56);
+menu.m.visible = false;
+scene.add(menu.m);
+const hud = panel(384, 96, 0.24, 0.06);
+hud.m.position.set(0, -0.2, -0.6);
+camera.add(hud.m);
+const veil = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8),
+  new THREE.MeshBasicMaterial({ color: 0x400000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false }));
+veil.renderOrder = 15;
+camera.add(veil);
+const laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -3)]), new THREE.LineBasicMaterial({ color: 0x66ccff }));
+laser.visible = false;
+
+let equipped = 0, held = null, ammo = 0, reloading = 0, cooldown = 0, triggerWas = false, menuWas = false, hover = -1;
+const lastTip = new THREE.Vector3(), swingCooldown = new Map();
+const aimOf = (side) => aims.find((a) => a.userData.hand === side);
+function equip(i) {
+  equipped = i;
+  held?.removeFromParent();
+  held = makeWeapon(i);
+  aimOf('right')?.add(held);
+  ammo = WEAPONS[i].mag || 0;
+  reloading = 0;
+  lastTip.set(0, 0, 0);
+}
+function drawMenu() {
+  const g = menu.g;
+  g.fillStyle = '#10161ff0';
+  g.fillRect(0, 0, 384, 448);
+  g.font = 'bold 30px sans-serif';
+  WEAPONS.forEach((w, i) => {
+    g.fillStyle = i === hover ? '#2f6fd0' : i === equipped ? '#274a33' : '#202a38';
+    g.fillRect(8, i * 64 + 4, 368, 56);
+    g.fillStyle = '#fff';
+    g.fillText(w.name, 24, i * 64 + 42);
+  });
+  menu.tex.needsUpdate = true;
+}
+function drawHud() {
+  const w = WEAPONS[equipped];
+  const ammoText = !w.gun ? '' : reloading > 0 ? 'Reloading...' : ammo + ' / ∞';
+  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp)}${me.wounds.length ? ' bleeding' : ''}   ${ammoText}`;
+  if (text === hud.shown) return;
+  hud.shown = text;
+  const g = hud.g;
+  g.clearRect(0, 0, 384, 96);
+  g.fillStyle = '#000000a0';
+  g.fillRect(0, 0, 384, 96);
+  g.fillStyle = '#fff';
+  g.font = '28px sans-serif';
+  g.fillText(text, 16, 40);
+  g.fillStyle = me.hp > 35 ? '#3fe0a8' : '#ff4b4b';
+  g.fillRect(16, 60, me.hp * 3.5, 18);
+  hud.tex.needsUpdate = true;
+}
+function pulseHand(side, strength, ms) {
+  for (const s of renderer.xr.getSession()?.inputSources ?? []) {
+    if (!side || s.handedness === side) s.gamepad?.hapticActuators?.[0]?.pulse(strength, ms);
+  }
+}
+const world = scene.children.filter((o) => o.isMesh && o.geometry.type === 'BoxGeometry' && o.material !== glass);
+function fire(w, from, dir) {
+  const ends = [];
+  for (let n = 0; n < w.pellets; n++) {
+    const d = dir.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(w.spread)).normalize();
+    const wall = new THREE.Raycaster(from, d, 0, 120).intersectObjects(world, false)[0];
+    let end = wall ? wall.point : from.clone().addScaledVector(d, 120);
+    const found = trace(from, end, me);
+    if (found) { strike(found, w.dmg, d, false); end = found.point; }
+    tracer(from, end);
+    ends.push(end);
+  }
+  const kind = w.name.toLowerCase();
+  sound(kind, from);
+  send({ t: 'shot', kind, from: from.toArray(), to: ends.map((e) => e.toArray()) });
+  pulseHand('right', 0.8, 60);
+}
+function combat(dt) {
+  let trigger = false, menuButton = false;
+  for (const s of renderer.xr.getSession()?.inputSources ?? []) {
+    if (s.handedness === 'right') trigger = !!s.gamepad?.buttons[0]?.pressed;
+    if (s.handedness === 'left') menuButton = !!s.gamepad?.buttons[4]?.pressed;
+  }
+  const pressed = trigger && !triggerWas;
+  triggerWas = trigger;
+  cooldown -= dt;
+  const aim = aimOf('right');
+  if (menuButton && !menuWas && !me.ragdoll) {
+    menu.m.visible = !menu.m.visible;
+    if (menu.m.visible) {
+      const look = new THREE.Vector3(0, 0, -1).applyQuaternion(headQ);
+      look.y = 0;
+      menu.m.position.copy(head).addScaledVector(look.normalize(), 0.8).y -= 0.15;
+      menu.m.lookAt(head);
+      aim?.add(laser);
+    }
+  }
+  menuWas = menuButton;
+  if (me.ragdoll) menu.m.visible = false;
+  laser.visible = menu.m.visible;
+  if (held) held.visible = !me.ragdoll;
+  const from = new THREE.Vector3(), q = new THREE.Quaternion();
+  aim?.getWorldPosition(from);
+  aim?.getWorldQuaternion(q);
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const w = WEAPONS[equipped];
+  if (menu.m.visible) {
+    menu.m.updateMatrixWorld();
+    const onMenu = aim && new THREE.Raycaster(from, dir).intersectObject(menu.m)[0];
+    hover = onMenu ? Math.min(WEAPONS.length - 1, Math.floor((1 - onMenu.uv.y) * 7)) : -1;
+    drawMenu();
+    if (pressed && hover >= 0) { equip(hover); menu.m.visible = false; sound('click'); }
+    return;
+  }
+  if (me.ragdoll || !aim) return;
+  if (w.gun) {
+    if (reloading > 0) {
+      reloading -= dt;
+      if (reloading <= 0) { ammo = w.mag; sound('click'); pulseHand('right', 0.4, 80); }
+    } else if ((w.auto ? trigger : pressed) && cooldown <= 0) {
+      cooldown = w.rate;
+      ammo--;
+      // start at your shoulder side of the muzzle so you can't shoot through walls
+      fire(w, from.clone().addScaledVector(dir, 0.05), dir);
+      if (ammo <= 0) { reloading = w.reload; sound('click'); }
+    }
+  } else if (w.dmg) {
+    const tip = from.clone().addScaledVector(dir, w.length);
+    // measure swing speed relative to your body, so walking doesn't count
+    const local = tip.clone().sub(head);
+    const speed = lastTip.lengthSq() ? local.distanceTo(lastTip) / Math.max(dt, 0.001) : 0;
+    lastTip.copy(local);
+    for (const [id, t] of swingCooldown) swingCooldown.set(id, t - dt);
+    if (speed > 2.2) {
+      const found = trace(from.clone(), tip, me);
+      if (found && !(swingCooldown.get(found.person.id) > 0)) {
+        swingCooldown.set(found.person.id, 0.45);
+        strike(found, w.dmg * Math.min(1.5, speed / 4), dir, w.blunt);
+        pulseHand('right', 1, 90);
+      }
+    }
+  }
+}
+
 // ---------- Controllers ----------
+const aims = [];
 const grips = [0, 1].map((i) => {
   const grip = renderer.xr.getControllerGrip(i), aim = renderer.xr.getController(i);
-  aim.addEventListener('connected', (e) => { grip.userData.hand = e.data.handedness; });
+  aims.push(aim);
+  aim.addEventListener('connected', (e) => {
+    grip.userData.hand = aim.userData.hand = e.data.handedness;
+    if (e.data.handedness === 'right' && held) aim.add(held);
+  });
   rig.add(grip, aim);
   return grip;
 });
 
 // ---------- Networking: the host relays everyone's poses ----------
-let peer, hostConn, isHost = false, myNumber = 0, myBody = null, sendTimer = 0;
+let peer, hostConn, isHost = false, myNumber = 0, sendTimer = 0;
 const conns = new Map(), others = new Map();
 const $ = (id) => document.getElementById(id);
 const say = (s) => { $('status').textContent = s; };
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
 function setMe(n) {
   myNumber = n;
-  if (myBody) scene.remove(myBody.group);
-  myBody = makeBody(n);
-  myBody.head.visible = false; // so you don't see the inside of your own face
-  rig.position.set(n % 2 ? 1 : -0.3, 0, 3 + n);
+  if (me.body) scene.remove(me.body.group);
+  me.body = makeBody(n);
+  me.body.head.visible = false; // so you don't see the inside of your own face
+  respawn();
+}
+function respawn() {
+  const [x, z] = SPOTS[myNumber];
+  camera.getWorldPosition(head);
+  rig.position.set(rig.position.x + x - head.x, 0, rig.position.z + z - head.z);
+  rig.updateMatrixWorld(true);
+  floor = 0;
+  Object.assign(me, { hp: 100, wounds: [], ragdoll: null, safe: 3, hit: null });
+  me.body.yaw = null;
+}
+function send(m) {
+  if (isHost) { m.id = 'host'; for (const c of conns.values()) if (c.open) c.send(m); }
+  else if (hostConn?.open) hostConn.send(m);
 }
 function drop(id) {
   const o = others.get(id);
@@ -347,13 +768,32 @@ function drop(id) {
 }
 function receive(m) {
   if (m?.t === 'leave') return drop(m.id);
-  if (m?.t !== 'pose' || !nums(m.d, 22)) return;
+  if (m?.t === 'shot') {
+    if (!nums(m.from, 3) || !Array.isArray(m.to)) return;
+    const from = new THREE.Vector3().fromArray(m.from);
+    for (const e of m.to.slice(0, 8)) if (nums(e, 3)) tracer(from, new THREE.Vector3().fromArray(e));
+    if (['pistol', 'rifle', 'shotgun'].includes(m.kind)) sound(m.kind, from);
+    return;
+  }
+  if (m?.t === 'hit') {
+    const person = m.to === me.id ? me : others.get(m.to);
+    if (person && nums(m.point, 3) && nums(m.dir, 3) && nums(m.offset, 3) && Number.isFinite(m.dmg) && m.part >= 0 && m.part < 12) applyHit(person, m);
+    return;
+  }
+  if (m?.t !== 'pose' || !nums(m.d, 24)) return;
   let o = others.get(m.id);
   const v = (i) => new THREE.Vector3().fromArray(m.d, i);
   const r = (i) => new THREE.Quaternion().fromArray(m.d, i);
   const pose = { head: v(0), headQ: r(3), hands: [{ p: v(7), q: r(10) }, { p: v(14), q: r(17) }], floor: m.d[21] };
-  if (!o) { o = { body: makeBody(m.n | 0), pose }; others.set(m.id, o); }
+  if (!o) { o = Object.assign(newPerson(m.id, makeBody(m.n | 0)), { pose, weapon: 0 }); others.set(m.id, o); }
   o.target = pose;
+  o.hp = m.d[22];
+  if (o.weapon !== m.d[23]) {
+    o.weapon = m.d[23];
+    o.held?.removeFromParent();
+    o.held = makeWeapon(o.weapon);
+    o.body.limbs[1].hand.add(o.held);
+  }
 }
 function loadPeer() {
   return new Promise((ok, fail) => {
@@ -379,9 +819,9 @@ $('host').onclick = async () => {
     const used = new Set([0, ...[...conns.values()].map((x) => x.number)]);
     c.number = [1, 2, 3].find((n) => !used.has(n));
     conns.set(c.peer, c);
-    c.send({ t: 'welcome', n: c.number });
+    c.send({ t: 'welcome', n: c.number, id: c.peer });
     c.on('data', (m) => {
-      if (m?.t !== 'pose') return;
+      if (!['pose', 'shot', 'hit'].includes(m?.t)) return;
       m.id = c.peer; m.n = c.number;
       receive(m);
       for (const [id, other] of conns) if (id !== c.peer && other.open) other.send(m);
@@ -402,7 +842,7 @@ $('join').onclick = async () => {
   peer.on('open', () => {
     hostConn = peer.connect('cargo-chaos-' + code);
     hostConn.on('data', (m) => {
-      if (m?.t === 'welcome') { setMe(m.n); say('Joined room ' + code); } else receive(m);
+      if (m?.t === 'welcome') { me.id = m.id; setMe(m.n); say('Joined room ' + code); } else receive(m);
     });
     hostConn.on('close', () => say('Disconnected. The room may be full or the host left.'));
   });
@@ -433,7 +873,7 @@ function move(dt) {
   }
   camera.getWorldQuaternion(headQ);
   const yaw = new THREE.Euler().setFromQuaternion(headQ, 'YXZ').y;
-  const step = new THREE.Vector3(mx, 0, mz).clampLength(0, 1).applyAxisAngle(UP, yaw).multiplyScalar(3.3 * dt);
+  const step = new THREE.Vector3(mx, 0, mz).clampLength(0, me.ragdoll ? 0 : 1).applyAxisAngle(UP, yaw).multiplyScalar(3.3 * dt);
   // try each axis on its own so you slide along walls
   for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
     camera.getWorldPosition(head);
@@ -470,22 +910,36 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   move(dt);
   const pose = myPose();
-  animate(myBody, pose, dt);
+  updatePerson(me, pose, dt);
+  if (me.ragdoll && me.down > 6) respawn();
+  veil.material.opacity = me.ragdoll ? 0.55 : me.hp < 35 ? 0.2 : 0;
+  veil.visible = veil.material.opacity > 0;
   const k = 1 - Math.exp(-15 * dt);
   for (const o of others.values()) {
     const a = o.pose, b = o.target;
     a.head.lerp(b.head, k); a.headQ.slerp(b.headQ, k);
     a.hands.forEach((h, i) => { h.p.lerp(b.hands[i].p, k); h.q.slerp(b.hands[i].q, k); });
     a.floor += (b.floor - a.floor) * k;
-    animate(o.body, a, dt);
+    updatePerson(o, a, dt);
+    if (o.held) o.held.visible = !o.ragdoll;
   }
+  for (const d of dummies) updateDummy(d, dt);
+  combat(dt);
+  updateDrops(dt);
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    const t = tracers[i];
+    if ((t.life -= dt) > 0) continue;
+    scene.remove(t.line);
+    t.line.geometry.dispose();
+    t.line.material.dispose();
+    tracers.splice(i, 1);
+  }
+  drawHud();
   sendTimer -= dt;
   if (sendTimer <= 0 && peer) {
     sendTimer = 1 / 20;
-    const m = { t: 'pose', id: 'host', n: myNumber, d: [...pose.head.toArray(), ...pose.headQ.toArray(),
-      ...pose.hands.flatMap((h) => [...h.p.toArray(), ...h.q.toArray()]), pose.floor] };
-    if (isHost) { for (const c of conns.values()) if (c.open) c.send(m); }
-    else if (hostConn?.open) hostConn.send(m);
+    send({ t: 'pose', n: myNumber, d: [...pose.head.toArray(), ...pose.headQ.toArray(),
+      ...pose.hands.flatMap((h) => [...h.p.toArray(), ...h.q.toArray()]), pose.floor, me.hp, equipped] });
   }
   renderer.render(scene, camera);
 });
