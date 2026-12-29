@@ -1568,6 +1568,9 @@ function buildTile() {
     for (let n = 0; n < 7; n++) puffs.push(new THREE.IcosahedronGeometry(14 + rnd() * 20, 2).scale(1.4, 0.55, 1.2).translate(x + (rnd() - 0.5) * 90, y + rnd() * 10, z + (rnd() - 0.5) * 60));
   }
   tile.add(new THREE.Mesh(mergeGeometries(puffs), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x777f8a, transparent: true, opacity: 0.6, depthWrite: false })));
+  const scatterOn = (count, size) => { const list = []; for (let i = 0; i < count * 3 && list.length < count; i++) { const x = (Math.random() - 0.5) * TILE, z = (Math.random() - 0.5) * TILE, y = height(x, z); if (y > 3 && y < 75) list.push([x, y, z, size * (0.4 + Math.random()), Math.random() * 6.3]); } return list; };
+  many(new THREE.IcosahedronGeometry(1, 1).scale(1.3, 0.7, 1), std2(0x77716a, 0.95, { flatShading: true }), scatterOn(700, 1.8), false);
+  many(new THREE.IcosahedronGeometry(1, 1).translate(0, 0.6, 0), std2(0x35571f, 1, { flatShading: true }), scatterOn(1400, 1.3), false);
   return tile;
 }
 const firstTile = buildTile();
@@ -2739,23 +2742,7 @@ const items = [];
 let gripped = false, hovered = null, nextItem = 0;
 const pickups = {};
 function makePickup(w) {
-  if (WEAPONS[w].bomb) return makeWeapon(w); // these keep their moving pin and flame
-  if (!pickups[w]) {
-    const full = makeWeapon(w), lists = new Map();
-    full.updateMatrixWorld(true);
-    full.traverse((o) => {
-      if (!o.isMesh || !o.material.isMeshStandardMaterial || o.material.transparent) return;
-      const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      for (const name in geo.attributes) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
-      geo.applyMatrix4(o.matrixWorld);
-      if (!lists.has(o.material)) lists.set(o.material, []);
-      lists.get(o.material).push(geo);
-    });
-    pickups[w] = [...lists].map(([m, l]) => [mergeGeometries(l), m]);
-  }
-  const g = new THREE.Group();
-  for (const [geo, m] of pickups[w]) { const o = mesh(geo, m, g); o.castShadow = o.receiveShadow = true; }
-  return g;
+  return makeWeapon(w);
 }
 function spawnItem(id, w, p, q, v) {
   const m = makePickup(w);
@@ -5529,7 +5516,7 @@ function buildJet() {
   const glass = new THREE.MeshStandardMaterial({ color: 0xffa63c, roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.27, depthWrite: false, side: THREE.DoubleSide });
   const lamp = (c) => new THREE.MeshBasicMaterial({ color: c });
   const add = (geo, m, x = 0, y = 0, z = 0, parent = g) => mesh(geo, m, parent, x, y, z);
-  const box = (w, h, d, m, x, y, z, parent) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, parent);
+  const box = (w, h, d, m, x, y, z, parent) => add(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.48), m, x, y, z, parent);
   const lathe = (m, pts, x = 0, y = 0, z = 0, from = 0, len = Math.PI * 2) => add(new THREE.LatheGeometry(pts.map(([r, f]) => new THREE.Vector2(r, f)), 56, from, len).rotateX(Math.PI / 2), m, x, y, z);
   const slab = (m, pts, t, y = 0) => add(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z))), { depth: t, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3 }).rotateX(Math.PI / 2), m, 0, y, 0);
   const ring = (r, t, m, x, y, z) => add(new THREE.TorusGeometry(r, t, 8, 56), m, x, y, z);
@@ -5548,7 +5535,6 @@ function buildJet() {
   for (const x of [-0.55, 0.55]) { box(0.28, 0.42, 2.2, dark, x, -0.1, -3.2); for (let i = 0; i < 12; i++) box(0.05, 0.03, 0.05, lamp([0x40ff70, 0xff5030, 0xffc040][i % 3]), x + (i % 2 - 0.5) * 0.11, 0.12, -3.9 + i * 0.11); }
   box(1.2, 0.5, 0.12, dark, 0, 0.3, -4.45); box(1.25, 0.05, 0.32, dark, 0, 0.58, -4.4); // panel and glare shield
   for (const x of [-0.34, 0, 0.34]) { box(0.27, 0.25, 0.02, trim, x, 0.33, -4.385); box(0.23, 0.21, 0.02, lamp(0x0c3a22), x, 0.33, -4.375); for (const r of [0.04, 0.08]) ring(r, 0.003, lamp(0x50ff90), x, 0.33, -4.36); box(0.18, 0.004, 0.004, lamp(0x50ff90), x, 0.33, -4.36); }
-  box(0.34, 0.24, 0.01, glass, 0, 0.78, -4.3); ring(0.05, 0.004, lamp(0x50ff90), 0, 0.8, -4.29);
   box(0.62, 0.14, 0.6, seatM, 0, -0.05, -2.75); box(0.62, 1.05, 0.14, seatM, 0, 0.42, -2.4); box(0.36, 0.22, 0.16, seatM, 0, 1.02, -2.38);
   for (const x of [-0.16, 0.16]) { box(0.06, 0.8, 0.02, trim, x, 0.45, -2.48); box(0.18, 0.06, 0.3, trim, x, -0.22, -4.2); }
   const lever = (x, z) => { const l = new THREE.Group(); l.position.set(x, -0.05, z); g.add(l); add(new THREE.CylinderGeometry(0.025, 0.035, 0.36, 10), trim, 0, 0.18, 0, l); add(new THREE.CapsuleGeometry(0.045, 0.09, 4, 10), dark, 0, 0.4, 0, l); add(new THREE.SphereGeometry(0.015, 8, 6), lamp(0xff3020), 0, 0.47, 0.03, l); return l; };
@@ -5584,6 +5570,20 @@ function buildJet() {
     for (let i = 0; i < 24; i++) { const x = e * (0.47 + (i % 3) * 0.07), z = -2.95 + Math.floor(i / 3) * 0.09; box(0.035, 0.012, 0.05, dark, x, 0.116, z); add(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), trim, x, 0.14, z).rotation.x = i % 2 ? 0.4 : -0.4; box(0.02, 0.004, 0.012, lamp(i % 5 ? 0x30e0ff : 0xff8020), x, 0.124, z + 0.035); }
     for (let i = 0; i < 4; i++) { const x = e * (0.53 - (i % 2) * 0.09), y = 0.45 - Math.floor(i / 2) * 0.3; add(new THREE.CylinderGeometry(0.028, 0.028, 0.035, 16).rotateX(Math.PI / 2), trim, x, y, -4.37); ring(0.038, 0.004, lamp(0x30e0ff), x, y, -4.36); }
     box(0.01, 0.01, 3.2, lamp(0x1880ff), e * 0.73, 0.54, -3.1);
+  }
+  const wire = [dark, trim, std(0x9a2a1c, 0.5, 0.2), std(0xc99a18, 0.5, 0.2), std(0x1d4f9a, 0.5, 0.2)];
+  const tube = (pts, r, m) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((v) => new THREE.Vector3(...v))), 28, r, 7), m);
+  for (const e of [-1, 1]) {
+    for (let i = 0; i < 14; i++) { const o = (i % 5) * 0.018, z = -4.3 + i * 0.16; tube([[e * (0.3 + o), 0.12, -4.42], [e * (0.62 + o), 0.34 - o * 3, z * 0.5 - 2.1], [e * (0.71 - o), -0.05 + o * 4, z], [e * 0.5, -0.3, z + 0.5]], 0.006 + (i % 3) * 0.003, wire[i % 5]); }
+    tube([[e * 0.2, 0.55, -2.4], [e * 0.42, 0.75, -2.5], [e * 0.5, 0.2, -2.7], [e * 0.45, -0.25, -3]], 0.03, dark); // air hoses
+    for (let i = 0; i < 14; i++) add(new THREE.TorusGeometry(0.033, 0.006, 6, 12), trim, e * (0.2 + 0.22 * Math.sin((i / 13) * Math.PI)), 0.55 + 0.2 * Math.sin((i / 13) * 2.4), -2.4 - i * 0.008).rotation.x = 1.3;
+    for (let i = 0; i < 3; i++) { const x = e * (0.22 + i * 0.13), y = 0.11; // round gauges with needles
+      add(new THREE.CylinderGeometry(0.055, 0.062, 0.05, 28).rotateX(Math.PI / 2), trim, x, y, -4.38); add(new THREE.CircleGeometry(0.046, 28), dark, x, y, -4.352); ring(0.047, 0.003, lamp(0x50ffc0), x, y, -4.35);
+      for (let t = 0; t < 8; t++) add(new THREE.SphereGeometry(0.004, 6, 4), lamp(0xc0fff0), x + Math.cos(t * 0.6) * 0.036, y + Math.sin(t * 0.6) * 0.036, -4.348);
+      add(new THREE.ConeGeometry(0.005, 0.038, 6).translate(0, 0.019, 0), lamp(0xff5030), x, y, -4.346).rotation.z = i * 1.7 * e; }
+    for (let i = 0; i < 8; i++) { const z = -3.95 + i * 0.2; add(new THREE.SphereGeometry(0.022, 14, 10), lamp([0xff3020, 0x30ff80, 0xffb020, 0x30c0ff][i % 4]), e * 0.43, 0.13, z); add(new THREE.TorusGeometry(0.028, 0.006, 8, 20), trim, e * 0.43, 0.125, z).rotation.x = Math.PI / 2; }
+    for (const y of [-0.22, 0.02, 0.24]) add(new THREE.CapsuleGeometry(0.025, 2.4, 4, 10).rotateX(Math.PI / 2), trim, e * 0.74, y, -3.1);
+    add(new THREE.TorusGeometry(0.5, 0.025, 8, 32, Math.PI / 2), trim, e * 0.24, 0.1, -4.3).rotation.z = e > 0 ? 0 : Math.PI / 2;
   }
   merge(g);
   return g;
@@ -5644,7 +5644,7 @@ function drawScreens() {
   compassBar.m.visible = !ride2; if (ride2) hud.m.visible = false; else if (hudHidden) hud.m.visible = true;
   hudHidden = !!ride2;
   lockWarning();
-  if (++screenTick % 4) return;
+  if (++screenTick % 12) return;
   camera.getWorldPosition(head);
   const toLocal = cityRoot.matrixWorld.clone().invert();
   const look = camera.getWorldDirection(new THREE.Vector3()).transformDirection(toLocal);
@@ -5667,22 +5667,6 @@ function drawScreens() {
   ['N', 'E', 'S', 'W'].forEach((d, i) => { x.fillStyle = '#a0ffe0'; x.fillText(d, at(-i * Math.PI / 2), 34); });
   for (const [name, colour, p] of list) { x.fillStyle = colour; x.fillText(name + ' ' + Math.round(me2.distanceTo(p)), limit(at(Math.atan2(me2.x - p.x, me2.z - p.z)), 60, 964), 80); }
   x.fillRect(510, 40, 4, 16); compassBar.tex.needsUpdate = true;
-  if (ride2) drawHolo2(ride2);
-}
-function drawHolo2(j) {
-  const x = j.hud.x, locked = j.lock > 1.2, c = locked ? '#ff5040' : '#60ffd0';
-  x.clearRect(0, 0, 512, 512); x.strokeStyle = x.fillStyle = c; x.shadowColor = c; x.shadowBlur = 8; x.lineWidth = 3;
-  for (const r of [6, 60, 110]) { x.beginPath(); x.arc(256, 256, r, 0, 7); x.stroke(); }
-  for (let i = 0; i < 4; i++) { x.save(); x.translate(256, 256); x.rotate(i * Math.PI / 2); x.fillRect(75, -2, 55, 4); x.restore(); }
-  x.save(); x.translate(256, 256); x.rotate(-j.roll);
-  for (let d = -40; d <= 40; d += 10) { const y = (j.pitch * 57.3 - d) * 5; if (Math.abs(y) < 170) { x.fillRect(-190, y, 55, 2); x.fillRect(135, y, 55, 2); x.fillText(d, -205, y + 4); } }
-  x.restore(); x.font = 'bold 26px monospace'; x.textAlign = 'center';
-  x.strokeRect(14, 232, 110, 40); x.fillText(Math.round(j.speed * 3.6), 69, 261); x.fillText('KM/H', 69, 300);
-  x.strokeRect(388, 232, 110, 40); x.fillText(Math.round(j.y - GROUND), 443, 261); x.fillText('ALT M', 443, 300);
-  x.fillText('HDG ' + Math.round(((-j.yaw * 57.3) % 360 + 360) % 360), 256, 60);
-  x.fillText('HULL ' + Math.round(j.hp) + '%   PLANE ' + Math.round(100 - jetHurt) + '%   FLARE ' + (Math.ceil(Math.max(0, (flareAt.get(myNumber) || 0) - performance.now() / 1000)) || 'OK'), 256, 470);
-  x.fillText(locked ? 'LOCK' : j.aim ? 'TRACKING' : 'GUNS', 256, 420);
-  j.hud.tex.needsUpdate = true;
 }
 function launchJet() {
   if (ride2 || launched >= 2 || me.ragdoll || driving) return;
@@ -5690,7 +5674,6 @@ function launchJet() {
   if (equipped) dropWeapon();
   const p = toWorld(new THREE.Vector3(launched > 1 ? 34 : -34, 6, 30)), air = flying();
   ride2 = Object.assign(newJet(), { x: p.x, y: p.y, z: p.z, yaw: flight.yaw, pitch: 0, roll: 0, speed: air ? limit(flight.speed, 70, 150) : 0, hp: 100, lock: 0, gun: 0, missile: 0, fire: false, view: new THREE.Matrix4() });
-  ride2.hud = jetScreen(0.32, 0.32, 512, 512, ride2.g, true); ride2.hud.m.position.set(0, 0.86, -3.75);
   if (compassBar) mesh(new THREE.PlaneGeometry(0.5, 0.047), compassBar.m.material.clone(), ride2.g, 0, 0.66, -4.22);
   if (radar) mesh(new THREE.PlaneGeometry(0.3, 0.3), radar.m.material, ride2.g, 0, 0.34, -4.34);
   away = ride2.view; seat = null; climbed = false; holding[0] = holding[1] = null; rig.rotation.z = flip = 0;
@@ -5762,7 +5745,7 @@ function lockWarning() { // beeps speed up as the lock builds, with two echoes
   warnAt = now + 0.55 - 0.45 * k;
   for (const [delay, vol] of [[0, 0.8], [0.09, 0.3], [0.19, 0.12]]) mechClick(1500 + 700 * k, vol, delay);
 }
-button(0.2, 0.3, -12.1, () => dropFlares(-1), [0, 0, -1], 0.07, red, 'FLARES');
+button(0.34, 2.72, -16.45, () => dropFlares(-1), [0, 1, 0], 0.05, red, 'FLARES');
 const damageTarget = (key, d) => key < 0 ? hurtPlane(d) : send({ t: 'jethit', to: key, d });
 function jetRide(dt) {
   if (!ride2) return false;
@@ -5966,21 +5949,22 @@ composer.addPass(new ShaderPass({
     }`
 }));
 addEventListener('resize', () => { if (!renderer.xr.isPresenting) composer.setSize(innerWidth, innerHeight); });
-{ // shafts of low sun through the windows
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'), down = g.createLinearGradient(0, 0, 0, 128);
-  down.addColorStop(0, '#ffcf8a'); down.addColorStop(1, '#000000');
-  g.fillStyle = down; g.fillRect(0, 0, 128, 128);
-  g.globalCompositeOperation = 'multiply';
-  const across = g.createLinearGradient(0, 0, 128, 0);
-  across.addColorStop(0, '#000'); across.addColorStop(0.5, '#fff'); across.addColorStop(1, '#000');
-  g.fillStyle = across; g.fillRect(0, 0, 128, 128);
-  const beam = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const shafts = new THREE.Group(); planeRoot.add(shafts);
-  for (const z of [-7.5, -1.5, 4.5, 10.5, 19.5, 28.5, 34.5]) for (const tilt of [-0.25, 0.25]) {
-    const o = mesh(new THREE.PlaneGeometry(1.2, 4.3), beam, shafts, 2.5, 1.1, z + tilt);
-    o.rotation.set(0, tilt, -1.02); o.raycast = () => {};
+{ // shafts of low sun, each shaped like the window it comes through
+  const pos = [], col = [], way = new THREE.Vector3(-1, -0.6, 0.06).normalize(), warm = [1, 0.72, 0.42];
+  for (const pane of panes) {
+    pane.m.geometry.computeBoundingBox();
+    const b = pane.m.geometry.boundingBox, mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
+    if (mid.x < 2 || mid.z < -12) continue;
+    const long = Math.min(5.5, Math.max(1, mid.y / -way.y));
+    for (const [shrink, power] of [[1.08, 0.028], [0.92, 0.035], [0.74, 0.042], [0.54, 0.05]]) {
+      const rim = (i, far) => { const a = i / 40 * Math.PI * 2, c = Math.cos(a), d = Math.sin(a); return new THREE.Vector3(mid.x - 0.08, mid.y + Math.sign(d) * Math.sqrt(Math.abs(d)) * size.y / 2 * shrink, mid.z + Math.sign(c) * Math.sqrt(Math.abs(c)) * size.z / 2 * shrink).addScaledVector(way, far * long); };
+      for (let i = 0; i < 40; i++) for (const [n, far] of [[i, 0], [i + 1, 0], [i, 1], [i + 1, 0], [i + 1, 1], [i, 1]]) { pos.push(...rim(n, far).toArray()); col.push(...warm.map((v) => v * power * (1 - far))); }
+    }
   }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), planeRoot).raycast = () => {};
 }
 renderer.shadowMap.autoUpdate = false; // shadows every third frame: much cheaper
 renderer.setAnimationLoop(() => {
@@ -5999,7 +5983,7 @@ renderer.setAnimationLoop(() => {
   const k = 1 - Math.exp(-15 * dt);
   for (const o of others.values()) {
     const a = o.pose, b = o.target;
-    const f = o.from || b, u = Math.min(1, (o.age = (o.age || 0) + dt) / (o.span || 0.05));
+    const f = o.from || b, u = Math.min(1, (o.age = (o.age || 0) + dt) / ((o.span || 0.05) * 1.35));
     a.head.lerpVectors(f.head, b.head, u); a.headQ.slerpQuaternions(f.headQ, b.headQ, u);
     a.hands.forEach((h, i) => { h.c = b.hands[i].c; h.p.lerpVectors(f.hands[i].p, b.hands[i].p, u); h.q.slerpQuaternions(f.hands[i].q, b.hands[i].q, u); });
     a.floor = f.floor + (b.floor - f.floor) * u;
