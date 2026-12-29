@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 12</small>
+  <b>Cargo Chaos VR</b> <small>version 13</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -787,14 +787,15 @@ for (const x of [-2, 2]) for (let z = -5.5; z < 42; z += 1.5) mesh(new THREE.Tor
 for (const x of [-3.9, 3.9]) box(0.07, 0.012, 53, hazard, x, 0.006, 15);
 
 // ----- folding troop seats with red webbing -----
-for (const s of [-1, 1]) for (let z = -4.6; z < 41.5; z += 1.7) {
-  if (Math.abs(z - 26) < 0.9) continue;
-  seats.push([s * 4.45, 0.49, z]);
-  if (s < 0 && z > -2 && z < 1) continue;
-  round(0.42, 0.05, 0.66, webbing, s * 4.45, 0.46, z, 0.025);
-  const back = round(0.06, 0.6, 0.66, webbing, s * 4.74, 0.86, z, 0.03);
-  back.rotation.z = -s * 0.12;
-  bar([[s * 4.26, 0, z - 0.34], [s * 4.25, 0.44, z - 0.34], [s * 4.7, 0.44, z - 0.34], [s * 4.8, 1.2, z - 0.34]], 0.016, metal, 16);
+for (const s of [-1, 1]) for (const [from, to] of [[-4.6, 23.4], [28.6, 39]]) {
+  for (const [x, y] of [[4.22, 0.42], [4.72, 0.42], [4.82, 1.22]]) bar([[s * x, y, from], [s * x, y, to]], 0.035, metal, 2);
+  for (let z = from + 0.4; z < to - 0.3; z += 0.72) {
+    seats.push([s * 4.45, 0.49, z]);
+    round(0.5, 0.11, 0.66, webbing, s * 4.47, 0.47, z, 0.05);
+    for (let k = 0; k < 3; k++) round(0.09, 0.2, 0.64, webbing, s * (4.73 + k * 0.035), 0.66 + k * 0.22, z, 0.04);
+    for (const d of [-0.2, 0.2]) bar([[s * 4.8, 1.22, z + d], [s * 4.66, 0.8, z + d], [s * 4.35, 0.54, z + d * 0.4]], 0.016, black, 12);
+    bar([[s * 4.3, 0, z - 0.33], [s * 4.25, 0.42, z - 0.33]], 0.025, metal, 2);
+  }
 }
 
 // ----- cargo: crates, small ones you can jump on, and drums -----
@@ -893,8 +894,9 @@ const overhead = round(1.5, 0.08, 0.9, black, 0, 4.55, -16.3, 0.035);
 overhead.rotation.x = 0.25;
 for (let i = 0; i < 48; i++) mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), i % 9 ? metal : webbing, overhead, (i % 8 - 3.5) * 0.17, -0.055, (Math.floor(i / 8) - 2.5) * 0.13);
 // pilot seats and control yokes
+const red = new THREE.MeshStandardMaterial({ color: 0xd8201a, emissive: 0x500000 });
 const leather = new THREE.MeshStandardMaterial({ color: 0x2c2620, roughness: 0.6 });
-for (const x of [-1.15, 1.15]) {
+for (const x of [-1.15]) {
   mesh(new THREE.CylinderGeometry(0.09, 0.17, 0.4, 16), metal, scene, x, 2.4, -15.75);
   round(0.6, 0.16, 0.56, leather, x, 2.67, -15.75, 0.07);
   const back = round(0.58, 0.86, 0.15, leather, x, 3.15, -15.42, 0.07);
@@ -910,6 +912,12 @@ for (const x of [-1.15, 1.15]) {
   yokes.push(yoke);
   bar([[-0.17, 0.13, -0.02], [-0.2, -0.02, 0], [-0.11, -0.08, 0], [0, -0.05, -0.02], [0.11, -0.08, 0], [0.2, -0.02, 0], [0.17, 0.13, -0.02]], 0.022, black, 40, yoke);
   round(0.11, 0.07, 0.05, metal, 0, -0.045, -0.02, 0.02, yoke);
+  for (const d of [-1, 1]) {
+    mesh(new THREE.CapsuleGeometry(0.031, 0.11, 6, 16), leather, yoke, d * 0.185, 0.05, -0.008).rotation.z = d * 0.12;
+    mesh(new THREE.SphereGeometry(0.014, 12, 8), red, yoke, d * 0.17, 0.155, 0.005);
+  }
+  mesh(new THREE.TorusGeometry(0.04, 0.007, 10, 28), hazard, yoke, 0, -0.045, 0.012);
+  bar([[0, -0.07, -0.03], [0, -0.14, -0.1], [0, -0.16, -0.3]], 0.028, metal, 16, yoke);
 }
 // cockpit window posts
 for (const deg of [2, 50, 90, 130, 178]) bar([-22.6, -21, -19.5, -18, -16.3].map((z) => onHull(deg, z, 0.02)), 0.028, black, 16);
@@ -924,17 +932,55 @@ const rearWall = moving(0, 0, 42.02);
 rearWall.visible = false;
 { // a round bulkhead filling the back of the hold
   const shape = new THREE.Shape();
-  const a0 = Math.asin(-1.9 / 3.27);
-  shape.absarc(0, 1.9, 3.27, a0, Math.PI - a0, false);
+  const a0 = Math.asin(-2.1 / 3.37);
+  shape.absarc(0, 1.9, 3.37, a0, Math.PI - a0, false);
   const wall = solid(mesh(new THREE.ShapeGeometry(shape, 40), lining, rearWall));
   wall.name = 'rear';
   for (const x of [-1.6, 0, 1.6]) round(0.08, 4.2, 0.08, metal, x, 2.2, -0.05, 0.03, rearWall);
 }
 // ----- outside: wings, engines, tail and wheels -----
 rearWall.scale.x = WIDE;
+const chrome = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, metalness: 0.9, roughness: 0.14 });
+chrome.envMap = texture('#667', (g) => { const k = g.createLinearGradient(0, 0, 0, 256); [[0, '#2b2f6b'], [0.4, '#ffd0a0'], [0.55, '#fff'], [1, '#222630']].forEach(([a, c]) => k.addColorStop(a, c)); g.fillStyle = k; g.fillRect(0, 0, 256, 256); });
+chrome.envMap.mapping = THREE.EquirectangularReflectionMapping;
+for (let x = -4.8; x <= 4.81; x += 0.32) round(0.11, 0.022, 53, chrome, x, 0.002, 15.4, 0.01);
+const sign = (lines, bg, fg, w, h, x, y, z, ry, parent = scene) => {
+  const m = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ roughness: 0.7, map: texture(bg, (g) => {
+    g.strokeStyle = g.fillStyle = fg; g.lineWidth = 8; g.strokeRect(10, 10, 236, 236); g.textAlign = 'center';
+    lines.forEach((t, i) => { g.font = `bold ${i ? 26 : 44}px sans-serif`; g.fillText(t, 128, 72 + i * 52, 220); });
+  }) }), parent, x, y, z);
+  m.rotation.y = ry; return m;
+};
+for (const [x, z, c] of crates) {
+  const top = c * 0.85;
+  for (const d of [-0.3, 0.3]) { round(0.09, top + 0.05, c + 0.04, black, x + d * c, top / 2, z, 0.02); round(0.14, 0.09, 0.05, chrome, x + d * c, top * 0.6, z + c / 2 + 0.03, 0.015); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const y of [0.07, top - 0.07]) round(0.16, 0.14, 0.16, chrome, x + a * (c / 2 - 0.05), y, z + b * (c / 2 - 0.05), 0.04);
+  for (const a of [-1, 1]) {
+    sign(['MEDICAL', '+ FIRST AID +', 'TYPE IV  LOT 2291', 'KEEP DRY'], '#e9ece6', '#b3161b', c * 0.6, top * 0.6, x, top * 0.5, z + a * (c / 2 + 0.035), a > 0 ? 0 : Math.PI);
+    sign(['+', 'THIS SIDE UP', 'HANDLE WITH CARE'], '#e9ece6', '#b3161b', c * 0.5, top * 0.5, x + a * (c / 2 + 0.025), top * 0.5, z, a * Math.PI / 2);
+    bar([[x + a * c / 2, top * 0.85, z - 0.2], [x + a * (c / 2 + 0.12), top * 0.82, z], [x + a * c / 2, top * 0.85, z + 0.2]], 0.025, black, 16);
+  }
+}
+[['LOOSE ITEMS', 'KILL', 'STRAP IT DOWN'], ['JUMP DOOR', 'CHECK STATIC LINE', 'THEN GO'], ['EARS ON', 'HEARING PROTECTION', 'REQUIRED'], ['NO SMOKING', 'OXYGEN IN USE']].forEach((t, i) => {
+  for (const s of [-1, 1]) sign(t, i % 2 ? '#d9b52c' : '#e8dcc0', '#1c2a44', 1.1, 1.1, s * 4.75, 2.55, -3 + i * 9 + (s > 0 ? 3 : 0), -s * Math.PI / 2);
+});
+for (const s of [-1, 1]) for (const [deg, rad] of [[44, 0.05], [51, 0.03], [64, 0.07], [69, 0.025]]) {
+  bar(Array.from({ length: 53 }, (_, k) => onHull(s > 0 ? deg : 180 - deg, -11 + k, -0.15 - (k % 3) * 0.03)), rad, deg % 2 ? black : chrome, 150);
+  for (let z = -10; z < 41; z += 3) round(0.14, 0.14, 0.09, metal, ...onHull(s > 0 ? deg : 180 - deg, z, -0.17), 0.03);
+}
+// cockpit: carpet, switch banks, side consoles, wiring and a fuller seat and yoke
+const carpet = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('#3a2f45', (g) => speckle(g, 9000, ['#00000050', '#ffffff18', '#8a2f3a60']), 6) });
+round(6, 0.02, 4.6, carpet, 0, 2.21, -14.5, 0.008);
+const knobs = [black, chrome, hazard, new THREE.MeshBasicMaterial({ color: 0x49ff8a }), new THREE.MeshBasicMaterial({ color: 0xffa030 })];
+for (const s of [-1, 1]) {
+  round(0.7, 0.75, 2.4, black, s * 2.6, 2.6, -15.4, 0.1);
+  for (let i = 0; i < 70; i++) mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.05, 12), knobs[(i * 7) % 5], scene, s * (2.36 + (i % 5) * 0.11), 3, -16.45 + Math.floor(i / 5) * 0.16);
+  for (let k = 0; k < 6; k++) bar([[s * 2.9, 2.3 + k * 0.1, -12.2], [s * (3.2 + (k % 2) * 0.15), 3 + k * 0.16, -14], [s * 2.8, 2.9 + k * 0.05, -16]], 0.018 + (k % 3) * 0.012, [black, webbing, hazard, chrome][k % 4], 32);
+}
+for (let k = 0; k < 5; k++) { bar([[-1.39 + k * 0.12, 3.05, -15.34], [-1.39 + k * 0.12, 3.6, -15.3]], 0.022, black, 4); round(0.1, 0.05, 0.5, webbing, -1.35 + k * 0.1, 2.76, -15.75, 0.02); }
+
 // ----- side exits with slides, and push buttons -----
 const trimBox = new THREE.MeshStandardMaterial({ color: 0x55604f, roughness: 0.6, metalness: 0.5 });
-const red = new THREE.MeshStandardMaterial({ color: 0xd8201a, emissive: 0x500000 });
 const buttons = [];
 function button(x, y, z, press, axis, r = 0.09, off = red, label = '') {
   const g = moving(x, y, z);
@@ -1014,13 +1060,7 @@ for (const x of [-1, -0.8, 0.8, 1]) bar(Array.from({ length: 27 }, (_, k) => [x,
   for (const x of [-4.2, 4.2]) bar([[x, 0, 0], [x, -0.75, 3], [x, -1.45, 5.8], [x * 0.9, -1.5, 6.1]], 0.13, metal, 32, rampPivot);
   for (let z = 0.4; z < 6; z += 0.5) bar([[-4, -z / 4 + 0.01, z], [4, -z / 4 + 0.01, z]], 0.018, metal, 4, rampPivot);
 }
-async function loadJet() {
-  try {
-    const ktx = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/basis/').detectSupport(renderer);
-    return (await new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder).loadAsync('military-transport-v1-lod1.glb')).scene;
-  } catch (e) { console.warn(e); document.getElementById('status').textContent = 'Plane model not found: put the .glb next to this page.'; return null; }
-}
-const JET = await loadJet();
+const JET = null;
 // The model supplies wings, engines, props, tail and gear around the walkable hull
 function fitJet() {
   wings.forEach((w) => w.g.clear());
@@ -1130,6 +1170,14 @@ planeRoot.matrixAutoUpdate = false;
 mesh(new THREE.SphereGeometry(0.25, 20, 10, 0, 6.3, 0, 1.6), mat(null, 0.2, 0.2, 0xcc1008), scene, 0, 5.28, 2);
 for (const o of scene.children.slice(planeStart)) if (o.material === paint) o.castShadow = true;
 planeRoot.add(...scene.children.slice(planeStart), ...scene.children.filter((o) => o.isPointLight));
+const spinner = new THREE.Group(), bulbMat = new THREE.MeshBasicMaterial({ color: 0x551111 });
+spinner.position.set(0, 4.7, 8);
+for (const d of [-1, 1]) {
+  mesh(new THREE.SphereGeometry(0.13, 20, 12), bulbMat, spinner, d * 0.16);
+  const lamp = new THREE.SpotLight(0xff1400, 0, 22, 0.6, 0.5, 1);
+  lamp.position.x = d * 0.16; lamp.target.position.set(d * 5, -2, 0); spinner.add(lamp, lamp.target);
+}
+planeRoot.add(spinner);
 scene.add(planeRoot);
 
 // ---------- Where you can stand (feet = how high you are now, so you can jump onto things) ----------
@@ -1618,7 +1666,7 @@ function finishRig(body) {
 
 function makeBody(n) {
   if (MODEL) return makeRigged(n);
-  const skin = skinMaterial(SKIN[n % 4]);
+  const skin = skinMaterial(new THREE.Color(SKIN[n % 4]).lerp(new THREE.Color(0x9c5f36), 0.4).getStyle());
   const cloth = mat(texture(SHORTS[n % 4], (g) => {
     for (let i = 0; i < 256; i += 4) { g.fillStyle = '#ffffff14'; g.fillRect(i, 0, 1, 256); g.fillRect(0, i, 256, 1); }
   }, 2), 0.95, 0);
@@ -1923,7 +1971,7 @@ function sound(kind, at) {
   const far = at ? camera.getWorldPosition(new THREE.Vector3()).distanceTo(at) : 0;
   out.gain.value = 1 / (1 + far * 0.12);
   out.connect(audio.destination);
-  const gun = { pistol: [1, 0.22, 170], rifle: [1.1, 0.18, 130], shotgun: [1.4, 0.45, 90] }[kind];
+  const gun = { pistol: [1, 0.22, 170], rifle: [1.1, 0.18, 130], shotgun: [1.4, 0.45, 90], smg: [0.75, 0.09, 230], sniper: [1.6, 0.7, 65], revolver: [1.3, 0.34, 115] }[kind];
   if (gun) out.connect(echo);
   if (samples[kind]) {
     const src = audio.createBufferSource();
@@ -2879,7 +2927,7 @@ function pulseHand(side, strength, ms) {
     if (!side || s.handedness === side) s.gamepad?.hapticActuators?.[0]?.pulse(strength, ms);
   }
 }
-const SPEED = { pistol: 360, rifle: 750, shotgun: 390 };
+const SPEED = { smg: 400, sniper: 900, revolver: 420, pistol: 360, rifle: 750, shotgun: 390 };
 const SHARDS = 420;
 const shardGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.5, -0.4, 0), new THREE.Vector3(0.6, -0.2, 0), new THREE.Vector3(-0.1, 0.6, 0)]);
 shardGeo.computeVertexNormals();
@@ -3020,7 +3068,7 @@ function updateBullets(dt) {
   }
 }
 function fire(w, from, dir) {
-  const kind = { SMG: 'pistol', Revolver: 'pistol', Sniper: 'rifle' }[w.name] || w.name.toLowerCase(), dirs = [];
+  const kind = w.name.toLowerCase(), dirs = [];
   // hurt arms shoot and control worse
   const left = me.limb[0] / 100, right = me.limb[1] / 100;
   const spread = w.spread * (1 + (1 - right) * 2);
@@ -3595,9 +3643,10 @@ function crash(p = null) {
   if ((p && p.z < -18) || (!p && flight.pitch < -0.15)) resetIn ||= 1.2;
   if (cool > 0) return;
   cool = 1.2; hitAt = p; flight.crashes++;
-  vr = (p ? -Math.sign(p.x) : Math.sign(flight.roll) || 1) * (0.3 + flight.speed * 0.01);
+  const wing = p && Math.abs(p.x) > 7; flight.lostWing ||= !!wing;
+  vr = wing ? -Math.sign(p.x) * 0.22 : (p ? -Math.sign(p.x) : Math.sign(flight.roll) || 1) * (0.3 + flight.speed * 0.01);
   vp = p && p.z < -10 ? 0.4 : -0.15;
-  flight.speed *= p ? 0.35 : 0.8;
+  flight.speed *= wing ? 1 : p ? 0.35 : 0.8;
   flight.vy = p ? 0 : Math.abs(flight.vy) * 0.3;
 }
 const hullHoles = [];
@@ -3636,7 +3685,7 @@ function damage() {
   }
 }
 function repair() {
-  Object.assign(flight, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, wreck: false, resets: flight.resets + 1 });
+  Object.assign(flight, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, wreck: false, lostWing: false, resets: flight.resets + 1 });
   for (const d of debris.splice(0)) cityRoot.remove(d.g);
   for (const m of planeRoot.children) if (m.userData.orig) { m.geometry.attributes.position.array.set(m.userData.orig); m.geometry.attributes.position.needsUpdate = true; }
   damaged = doorOpen = cabOpen = climbed = false; h = hv = spin = 0; resetIn = flip = 0; cool = 1; away = seat = null; rig.rotation.z = 0; crashSeen = flight.crashes;
@@ -3657,7 +3706,7 @@ function simulate(dt) {
   if (f.wreck) {
     const down = f.y <= 0;
     f.vy -= 9.8 * dt; f.y += f.vy * dt; f.throttle = 0;
-    f.speed = Math.max(0, f.speed - (down ? 14 : 2) * dt);
+    f.speed = Math.max(0, f.speed - (down ? 14 : f.lostWing ? 0 : 2) * dt);
     f.roll += vr * dt; f.pitch += vp * dt;
     if (down) {
       f.y = 0; f.vy = f.vy < -4 ? -f.vy * 0.3 : 0; vr *= 0.9; vp = 0;
@@ -3667,9 +3716,9 @@ function simulate(dt) {
     return;
   }
   if (air) {
-    f.roll = Math.abs(f.ix) > 0.9 && f.speed > 45 ? f.roll + f.ix * 1.3 * dt : ease(Math.atan2(Math.sin(f.roll), Math.cos(f.roll)), f.ix * 0.6, 1.4, dt);
+    f.roll = holding[0] || holding[1] || remoteControl > 0 ? limit(f.roll + f.ix * 1.1 * dt, -1.15, 1.15) : ease(f.roll, 0, 1.2, dt);
     f.pitch = ease(f.pitch, f.iy * 0.4, 1.2, dt);
-    f.yaw -= Math.sin(f.roll) * 0.42 * limit(f.speed / 55, 0, 1) * dt;
+    f.yaw -= Math.sin(f.roll) * 0.85 * limit(f.speed / 55, 0, 1) * dt;
   } else {
     f.roll = ease(f.roll, 0, 6, dt);
     f.pitch = ease(f.pitch, f.speed > 50 ? Math.max(f.iy, 0) * 0.32 : 0, 1.5, dt);
@@ -3847,7 +3896,7 @@ function updateFlight(dt) {
     if (hit) {
       if (safe) [flight.x, flight.y, flight.z, flight.yaw, flight.pitch, flight.roll] = safe;
       if (mine || isHost || !hostConn?.open) crash(hit);
-      flight.speed *= 0.5;
+      if (Math.abs(hit.x) <= 7) flight.speed *= 0.5;
     } else {
       safe = [flight.x, flight.y, flight.z, flight.yaw, flight.pitch, flight.roll];
       if (lowAt) { flight.y -= low; if (flight.vy < -10 || Math.abs(flight.roll) > 0.4) crash(lowAt); }
@@ -3880,7 +3929,7 @@ function updateFlight(dt) {
 
   // ramp, rear wall, propellers, controls
   const moving = flying();
-  closed = ease(closed, doorOpen ? 0 : 1, 2, dt);
+  closed = limit((doorOpen ? 0 : 1), closed - 0.22 * dt, closed + 0.22 * dt);
   for (const e of exits) { e.t = ease(e.t ?? 0, e.open ? 1 : 0, 5, dt); e.g.position.set(e.s * 0.28 * Math.min(1, e.t * 3), 0, 1.35 * e.t); }
   cabDoor.position.x = ease(cabDoor.position.x, cabOpen ? 1.4 : 0, 5, dt);
   for (const b of buttons) {
@@ -3901,16 +3950,18 @@ function updateFlight(dt) {
   drive(dt);
   const beat = damaged && performance.now() % 900 < 450;
   const pulse = damaged && !away ? Math.sin(performance.now() / 160) ** 4 : 0;
-  hemi.color.setHex(0xcfe4ff).lerp(alarmRed, pulse);
-  hemi.groundColor.setHex(0x55504a).lerp(alarmRed, pulse);
+  hemi.color.setHex(0xc9b4e8).lerp(alarmRed, pulse * 0.3);
+  hemi.groundColor.setHex(0x6b4636).lerp(alarmRed, pulse * 0.3);
   beaconMat.emissiveIntensity = 4 * pulse;
+  spinner.rotation.y += 5 * dt; bulbMat.color.setHex(damaged ? 0xff2a10 : 0x551111);
+  for (const o of spinner.children) if (o.isSpotLight) o.intensity = damaged && !away ? 60 : 0;
   if (damaged && audio) {
     if (!siren) { siren = [audio.createOscillator(), audio.createGain()]; siren[0].type = 'square'; siren[0].connect(siren[1]).connect(audio.destination); siren[0].start(); }
     siren[0].frequency.value = beat ? 880 : 620; siren[1].gain.value = away ? 0 : 0.05;
   }
   rampPivot.rotation.x = -closed * 1.3;
   rearWall.visible = closed > 0.03;
-  rearWall.position.y = (1 - closed) * 5.5;
+  rearWall.scale.y = Math.max(0.03, closed); rearWall.position.y = (1 - closed) * 5.2;
   if (moving) leaveOutside();
   const spin = 2 + flight.throttle * 34 + flight.speed * 0.15;
   for (const p of props) p.rotation.z += spin * dt;
