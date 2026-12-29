@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 9</small>
+  <b>Cargo Chaos VR</b> <small>version 10</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -46,8 +46,8 @@ document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fb8de);
-scene.fog = new THREE.Fog(0xbcd4e8, 120, 580);
+scene.background = new THREE.Color(0xf08a5d);
+scene.fog = new THREE.Fog(0xe89a78, 120, 580);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 2600);
 camera.position.y = 1.65;
@@ -62,9 +62,9 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x55504a, 1.5), alarmRed = new THREE.Color(0xff1400);
+const hemi = new THREE.HemisphereLight(0xc9b4e8, 0x6b4636, 1.4), alarmRed = new THREE.Color(0xff1400);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d8, 2);
+const sun = new THREE.DirectionalLight(0xff9a4a, 2.4);
 sun.position.set(30, 50, 20);
 scene.add(sun);
 sun.castShadow = true;
@@ -756,7 +756,7 @@ for (const x of [-2, 2]) for (let z = -5.5; z < 42; z += 1.5) mesh(new THREE.Tor
 for (const x of [-3.9, 3.9]) box(0.07, 0.012, 53, hazard, x, 0.006, 15);
 
 // ----- folding troop seats with red webbing -----
-for (const s of [-1, 1]) for (let z = -4.6; z < 41.5; z += 0.75) {
+for (const s of [-1, 1]) for (let z = -4.6; z < 41.5; z += 1.7) {
   if (Math.abs(z - 26) < 0.9) continue;
   seats.push([s * 4.45, 0.49, z]);
   if (s < 0 && z > -2 && z < 1) continue;
@@ -943,6 +943,12 @@ const exits = [-1, 1].map((s) => {
     const x = (h) => onHull(Math.asin((h - 1.9) / 3.3) * 180 / Math.PI, 26, 0.05)[0];
     round(0.09, 0.5, 1.18, paint, s * x(y), y, 26, 0.03, door).rotation.z = -s * Math.atan((x(y + 0.2) - x(y - 0.2)) / 0.4);
   }
+  const at = (y, z, out = 0.13) => [s * onHull(Math.asin((y - 1.9) / 3.3) * 180 / Math.PI, z, out)[0], y, z];
+  const frame = (y0, y1, z0, z1, t, m) => bar([at(y0, z0), at((y0 + y1) / 2, z0), at(y1, z0), at(y1, z1), at((y0 + y1) / 2, z1), at(y0, z1), at(y0, z0)], t, m, 64, door);
+  frame(0.08, 2.28, 25.42, 26.58, 0.035, black);
+  round(0.05, 0.46, 0.36, black, ...at(1.62, 26, 0.09), 0.02, door);
+  round(0.06, 0.38, 0.28, glass, ...at(1.62, 26, 0.11), 0.03, door);
+  round(0.06, 0.09, 0.34, metal, ...at(1.12, 25.75, 0.14), 0.025, door);
   const e = { s, g: door, open: false, v: null };
   button(s * 5.4, 1.25, 24.9, () => { e.open = !e.open; sendDoors(); }, [-s, 0, 0], 0.09, red, 'EXIT');
   return e;
@@ -968,7 +974,7 @@ function fitJet() {
   JET.updateMatrixWorld(true);
   JET.traverse((o) => {
     const name = `${o.parent?.name} ${o.name}`;
-    if (!o.isMesh || /fuselage|interior|flight_deck|window_frames|ramp/.test(name)) return;
+    if (!o.isMesh || /interior|flight_deck|window_frames|ramp/.test(name)) return;
     const { position, normal, uv } = o.geometry.attributes, index = o.geometry.index;
     const turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), spins = /propeller/.test(name);
     const verts = Array.from({ length: index ? index.count : position.count }, (_, i) => {
@@ -997,9 +1003,25 @@ function fitJet() {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(list.flatMap((v) => v.t), 2));
       let parent = home;
       if (spins) { parent = new THREE.Group(); parent.position.copy(at); wingOn(at.x).add(parent); props.push(parent); }
-      mesh(g, o.material, parent).castShadow = true;
+      mesh(g, /fuselage/.test(name) ? cutSkin(o.material) : o.material, parent).castShadow = true;
     }
   });
+}
+function cutSkin(source) {
+  const m = source.clone(), n = (v) => v.toFixed(3);
+  m.side = THREE.FrontSide;
+  const cuts = windows.map((w) => {
+    const [rad, cy] = profile((w.z[0] + w.z[1]) / 2), h = rad * Math.sin(16 * Math.PI / 180);
+    return w.side ? `(p.z > ${n(w.z[0])} && p.z < ${n(w.z[1])} && abs(p.y - ${n(cy)}) < ${n(h)})`
+      : `(p.z > ${n(w.z[0])} && p.z < ${n(w.z[1])} && p.y > ${n(cy + 0.1)})`;
+  });
+  cuts.push('(abs(p.z - 26.0) < 0.6 && p.y > -0.1 && p.y < 2.3)', '(p.z > 42.0 && p.z < 47.0 && p.y < 2.7)');
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 p;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\np = position;');
+    sh.fragmentShader = 'varying vec3 p;\n' + sh.fragmentShader.replace('void main() {', `void main() {\nif (${[...new Set(cuts)].join(' || ')}) discard;`);
+  };
+  m.customProgramCacheKey = () => 'cutSkin';
+  return m;
 }
 const wings = [];
 const exteriorStart = scene.children.length;
@@ -1031,7 +1053,8 @@ for (const s of [-1, 1]) {
 }
 smooth(paint, [[4.2, 3.4, 46.6], [7.4, 2.4, 48.6], [10.2, 1.3, 50.2]].map(([y, chord, z]) => ({ c: [0, y, z], a: [0, 0, chord / 1.4], b: [0.22 * chord / 3.4, 0, 0], n: 1.6 })), 28);
 if (JET) {
-  for (const o of scene.children.slice(exteriorStart)) if (o.isMesh) scene.remove(o);
+  for (const o of scene.children.slice(planeStart)) if (o.isMesh && (o.material === paint || scene.children.indexOf(o) >= exteriorStart)) o.userData.old = true;
+  for (const o of [...scene.children]) if (o.userData.old && !world.includes(o) && !exits.some((e) => e.g === o)) scene.remove(o);
   fitJet();
 }
 
@@ -1079,7 +1102,7 @@ function floorAt(x, z, feet = 0) {
     if (closed > 0.5) return z > 42.3 && feet < -0.5 ? -1.5 : null;
     return flying() && z > 47.4 ? null : -1.5 * (z - 42) / 6;
   }
-  if (ax < 4.35 && z >= -16.9 && z < 42) {
+  if (ax < (z < -12 ? 4.35 : 5.5) && z >= -16.9 && z < 42) {
     for (const [cx, cz, c] of crates) if (Math.abs(x - cx) < c / 2 + 0.14 && Math.abs(z - cz) < c / 2 + 0.14) return feet >= c - 0.22 ? c : null;
     if (z < -12) return ax < 0.4 && z < -16 ? null : 2.2;
     if (x > -2.36 && x < -0.64 && z < -7) return 2.2 * (-7 - z) / 5;
@@ -1242,9 +1265,10 @@ function drive(dt) {
 // sky that tips with the plane, so the horizon is always right
 const dome = new THREE.SphereGeometry(2200, 24, 16);
 const tint = new Float32Array(dome.attributes.position.count * 3);
-const zenith = new THREE.Color(0x3a74c4), haze = new THREE.Color(0xbcd4e8), shade = new THREE.Color();
+const zenith = new THREE.Color(0x2b2f6b), dusk = new THREE.Color(0xc2577a), haze = new THREE.Color(0xffa45c), shade = new THREE.Color();
 for (let i = 0; i < dome.attributes.position.count; i++) {
-  shade.copy(haze).lerp(zenith, Math.max(0, Math.min(1, dome.attributes.position.getY(i) / 1400)));
+  const up = Math.max(0, Math.min(1, dome.attributes.position.getY(i) / 1400));
+  if (up < 0.3) shade.copy(haze).lerp(dusk, up / 0.3); else shade.copy(dusk).lerp(zenith, (up - 0.3) / 0.7);
   tint.set([shade.r, shade.g, shade.b], i * 3);
 }
 dome.setAttribute('color', new THREE.BufferAttribute(tint, 3));
@@ -2587,7 +2611,7 @@ function updateParticles(dt) {
 }
 // ---------- People: you, your friends and the dummies ----------
 const SPOTS = [[0, 4], [1, 5], [-1, 6], [0, 7]];
-const newPerson = (id, body) => ({ id, body, hp: 100, bleed: 0, wounds: [], ragdoll: null, down: 0, safe: 2, j: null, hit: null, limb: [100, 100, 100, 100], flinch: {} });
+const newPerson = (id, body) => ({ id, body, hp: 150, bleed: 0, wounds: [], ragdoll: null, down: 0, safe: 2, j: null, hit: null, limb: [100, 100, 100, 100], flinch: {} });
 const me = newPerson('host', null);
 const dummies = [];
 const people = () => [me, ...others.values(), ...dummies];
@@ -2672,6 +2696,7 @@ function strike(found, dmg, dir, how) {
 }
 function updatePerson(person, pose, dt) {
   person.safe -= dt;
+  for (const w of person.wounds) w.time = Math.min(w.time, 4); // a new hit is a new wound, so it restarts the 4 s
   const bleeding = person.wounds.filter((w) => (w.time -= dt) > 0);
   if (person === me || person.spot) {
     if (person.hp > 0 && !person.ragdoll) person.hp = Math.max(0, person.hp - bleeding.length * 0.22 * dt);
@@ -2715,7 +2740,7 @@ function updateDummy(d, dt) {
   if (legsGone(d)) spot.y = 0.8;
   for (const h of hands) h.p.y = spot.y - 0.86;
   updatePerson(d, { crawl: legsGone(d), head: spot, headQ: new THREE.Quaternion().setFromAxisAngle(UP, Math.PI), hands, floor: 0 }, dt);
-  if (d.ragdoll && d.down > 6) { d.hp = 100; d.safe = 0.5; d.body.yaw = null; }
+  if (d.ragdoll && d.down > 6) { d.hp = 150; d.safe = 0.5; d.body.yaw = null; }
 }
 
 // ---------- Weapon menu (X on the left controller) ----------
@@ -2773,7 +2798,7 @@ function drawHud() {
   const w = WEAPONS[equipped];
   const ammoText = !w.gun ? '' : reloading > 0 ? 'Reloading...' : ammo + ' / ∞';
   const hurt = ['L arm', 'R arm', 'L leg', 'R leg'].filter((_, i) => me.limb[i] < 70).join(', ');
-  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp * 3)}${me.wounds.some((w) => w.time > 0) ? ' bleeding' : ''}  ${ammoText}${hurt ? '  Hurt: ' + hurt : ''}`;
+  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp)}${me.wounds.some((w) => w.time > 0) ? ' bleeding' : ''}  ${ammoText}${hurt ? '  Hurt: ' + hurt : ''}`;
   if (text === hud.shown) return;
   hud.shown = text;
   const g = hud.g;
@@ -2784,7 +2809,7 @@ function drawHud() {
   g.font = '22px sans-serif';
   g.fillText(text, 12, 40);
   g.fillStyle = me.hp > 35 ? '#3fe0a8' : '#ff4b4b';
-  g.fillRect(16, 60, me.hp * 3.5, 18);
+  g.fillRect(16, 60, me.hp * 3.5 * 2 / 3, 18);
   hud.tex.needsUpdate = true;
 }
 function pulseHand(side, strength, ms) {
@@ -3148,7 +3173,7 @@ function respawn() {
   me.flinch = {};
   proxies.forEach((p) => { p.ready = false; });
   clearWounds(me);
-  Object.assign(me, { hp: 100, ragdoll: null, safe: 3, hit: null });
+  Object.assign(me, { hp: 150, ragdoll: null, safe: 3, hit: null });
   me.body.yaw = null;
 }
 function send(m) {
