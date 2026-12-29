@@ -1264,7 +1264,7 @@ for (const s of [-1, 1]) {
     round(0.16, 0.34, 0.5, trimBox, ...p, 0.05);
     for (const k of [-0.14, 0, 0.14]) bar([[p[0], p[1] + 0.16, z + k], wall(36, z + k, 0.16), wall(52, z + k * 2, 0.18), wall(52, z + k * 2, -0.3)], 0.012, black, 12);
     bar([[q[0], q[1], q[2] - 0.3], [q[0] - s * 0.14, q[1], q[2] - 0.24], [q[0] - s * 0.14, q[1], q[2] + 0.24], [q[0], q[1], q[2] + 0.3]], 0.025, hazard, 24);
-    mesh(new THREE.CapsuleGeometry(0.11, 0.38, 6, 20), z % 12 ? red : hose[0], scene, ...wall(12, z + 1.5, 0.22));
+
     mesh(new THREE.TorusGeometry(0.09, 0.015, 8, 20), metal, scene, ...wall(30, z + 1.5, 0.2)).rotation.y = Math.PI / 2;
   }
 }
@@ -1484,6 +1484,7 @@ function smokeVolume(w, h, tone = 0.6) { // ray marched through 3D noise inside 
   m.raycast = () => {};
   return m;
 }
+const TREES = [];
 const CABINS = [[-72, -420], [78, -210], [-95, -90], [88, 250], [-80, 190], [105, 450]];
 function buildTile() {
   const tile = new THREE.Group(), o = new THREE.Object3D();
@@ -1530,6 +1531,7 @@ function buildTile() {
     cone.computeVertexNormals(); tiers.push(cone.translate(0, 2.4 + t * 0.95, 0));
   }
   const woods = spots(650, (x, y) => Math.abs(x) > 55 && y >= 0 && y < 65, () => 0.7 + rnd() * 0.9);
+  TREES.length = 0; TREES.push(...woods);
   many(mergeGeometries(tiers), std2(0x234a24, 0.95, { side: THREE.DoubleSide }), woods);
   many(new THREE.CylinderGeometry(0.18, 0.4, 4, 9).translate(0, 2, 0), std2(0x4a3020), woods);
   const boulder = new THREE.IcosahedronGeometry(1, 3), b = boulder.attributes.position, v = new THREE.Vector3();
@@ -1613,6 +1615,7 @@ function cityHit(x, y, z) {
   const u = wrap(x), v = wrap(z), h = height(u, v);
   if (h > 0.4 && y < GROUND + h) return true;
   if (h < -0.3 && y < GROUND + 1) return true; // lake
+  if (TREES.some(([tx, ty, tz, k]) => Math.abs(u - tx) < 1.8 * k && Math.abs(v - tz) < 1.8 * k && y < ty + 9 * k)) return true;
   return CABINS.some(([cx, cz]) => Math.abs(u - cx) < 4 && Math.abs(v - cz) < 4.4 && y < GROUND + 5);
 }
 
@@ -2348,7 +2351,10 @@ const WEAPONS = [
   { name: 'Hatchet', dmg: 65, length: 0.4 },
   { name: 'Spear', dmg: 70, length: 1.2 },
   { name: 'Grenade', dmg: 10, length: 0.1, blunt: true, bomb: 'blast' },
-  { name: 'Molotov', dmg: 10, length: 0.25, blunt: true, bomb: 'fire' }
+  { name: 'Molotov', dmg: 10, length: 0.25, blunt: true, bomb: 'fire' },
+  { name: 'C4', dmg: 10, length: 0.12, blunt: true, bomb: 'c4' },
+  { name: 'Sledgehammer', dmg: 120, length: 0.8, blunt: true },
+  { name: 'Energy sword', dmg: 130, length: 1.0 }
 ];
 const std = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const steel = std(0xb9c0c8, 0.22, 0.95), gunMetal = std(0x1d1f22, 0.34, 0.85), polymer = std(0x17181a, 0.72, 0.1),
@@ -2581,7 +2587,28 @@ function aimSight() { // where a bullet from the held gun would be 40 m out
   sightAim.copy(held.localToWorld(new THREE.Vector3(0, high, -forward))).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(held.getWorldQuaternion(new THREE.Quaternion())), 40);
   sightAim.y -= 4.9 * (40 / SPEED[w.name.toLowerCase()]) ** 2;
 }
+function customWeapon(name) {
+  const g = new THREE.Group();
+  const box = (w, h, d, m, x, y, z) => mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.2), m, g, x, y, z);
+  const rod = (r, l, m, z) => mesh(new THREE.CylinderGeometry(r, r, l, 16).rotateX(Math.PI / 2), m, g, 0, 0, z);
+  if (name === 'C4') {
+    box(0.16, 0.06, 0.11, std(0xc9b889, 0.8, 0), 0, 0, -0.04);
+    for (const x of [-0.045, 0.045]) box(0.025, 0.066, 0.116, std(0x222222, 0.5, 0.2), x, 0, -0.04);
+    box(0.06, 0.02, 0.05, std(0x1a1d22, 0.3, 0.8), 0, 0.04, -0.04);
+    mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2010 }), g, 0.015, 0.054, -0.04);
+    for (const [x, c] of [[-0.02, 0xb02010], [0.02, 0x1040b0]]) mesh(new THREE.TorusGeometry(0.03, 0.003, 6, 20, Math.PI), std(c, 0.5, 0), g, x, 0.035, -0.04).rotation.y = Math.PI / 2;
+  } else if (name === 'Sledgehammer') {
+    rod(0.018, 0.75, std(0x7a5230, 0.7, 0), -0.3); rod(0.022, 0.18, std(0x151515, 0.9, 0), 0);
+    box(0.24, 0.11, 0.11, std(0x50555c, 0.35, 0.9), 0, 0, -0.69);
+  } else {
+    rod(0.022, 0.2, std(0x8a9098, 0.2, 1), 0); for (const z of [-0.06, 0, 0.06]) rod(0.027, 0.015, std(0x14161a, 0.4, 0.6), z);
+    rod(0.012, 0.85, new THREE.MeshBasicMaterial({ color: 0xffffff }), -0.55);
+    rod(0.028, 0.87, new THREE.MeshBasicMaterial({ color: 0x30c8ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }), -0.55);
+  }
+  return g;
+}
 function makeWeapon(i) {
+  if (['C4', 'Sledgehammer', 'Energy sword'].includes(WEAPONS[i]?.name)) return customWeapon(WEAPONS[i].name);
   const kind = WEAPONS[i]?.name, g = new THREE.Group();
   if (!weaponCache[kind]) {
     const lists = {};
@@ -2895,12 +2922,17 @@ function burn(dt) {
   }
   while (fires[0]?.t <= 0) fires.shift();
 }
+let boomWas = false;
+function blowC4(id) { const item = items.find((i) => i.id === id); if (!item) return; const at = item.m.position.clone(); removeItem(id); explode(at, false); }
 function updateItems(dt) {
+  const press = !!keys.KeyB || [...(renderer.xr.getSession()?.inputSources ?? [])].some((i) => i.handedness === 'right' && i.gamepad?.buttons[5]?.pressed);
+  if (press && !boomWas && !driving && !ride2) for (const item of [...items]) if (WEAPONS[item.w].bomb === 'c4' && item.id.startsWith(myNumber + '-')) { send({ t: 'c4', id: item.id }); blowC4(item.id); }
+  boomWas = press;
   if (!items.length) return;
   const obstacles = capsules();
   for (const item of [...items]) {
     const bomb = WEAPONS[item.w].bomb;
-    if (bomb === 'fire' || (bomb && item.armed)) {
+    if (bomb === 'fire' || (bomb && bomb !== 'c4' && item.armed)) {
       item.fuse ??= 3;
       if ((item.fuse -= dt) <= 0 || (bomb === 'fire' && item.hit)) { removeItem(item.id); explode(item.m.position.clone(), bomb === 'fire'); continue; }
     }
@@ -2914,7 +2946,8 @@ function updateItems(dt) {
     item.m.rotateX(item.v.length() * dt * 0.6);
     if (f !== null && p.y <= f + 0.025) {
       p.y = f + 0.025; item.hit = true;
-      if (item.v.y < -1.2) { item.v.y *= -0.25; item.v.x *= 0.5; item.v.z *= 0.5; sound('click', p); }
+      if (bomb === 'c4') { item.resting = true; sound('click', p); }
+      else if (item.v.y < -1.2) { item.v.y *= -0.25; item.v.x *= 0.5; item.v.z *= 0.5; sound('click', p); }
       else {
         item.resting = true;
         const yaw = new THREE.Euler().setFromQuaternion(item.m.quaternion, 'YXZ').y;
@@ -3772,9 +3805,9 @@ function drawMenu() {
   g.font = 'bold 30px sans-serif';
   [...WEAPONS, { name: 'Spawn dummy' }].forEach((w, i) => {
     g.fillStyle = i === hover ? '#2f6fd0' : i === equipped ? '#274a33' : '#202a38';
-    g.fillRect(8 + Math.floor(i / 10) * 186, (i % 10) * 44 + 4, 182, 40);
+    g.fillRect(8 + Math.floor(i / 12) * 186, (i % 12) * 37 + 3, 182, 34);
     g.fillStyle = '#fff';
-    g.fillText(w.name, 18 + Math.floor(i / 10) * 186, (i % 10) * 44 + 33, 164);
+    g.fillText(w.name, 18 + Math.floor(i / 12) * 186, (i % 12) * 37 + 30, 164);
   });
   menu.tex.needsUpdate = true;
 }
@@ -4324,7 +4357,7 @@ function combat(dt) {
     aim?.getWorldQuaternion(q);
     menu.m.updateMatrixWorld();
     const onMenu = aim && new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1).applyQuaternion(q)).intersectObject(menu.m)[0];
-    hover = onMenu ? Math.min(WEAPONS.length, (onMenu.uv.x > 0.5 ? 10 : 0) + Math.min(9, Math.floor((1 - onMenu.uv.y) * 448 / 44))) : -1;
+    hover = onMenu ? Math.min(WEAPONS.length, (onMenu.uv.x > 0.5 ? 12 : 0) + Math.min(11, Math.floor((1 - onMenu.uv.y) * 448 / 37))) : -1;
     drawMenu();
     if (pressed && hover === WEAPONS.length) { wantDummy = true; menu.m.visible = false; sound('click'); }
     else if (pressed && hover >= 0) { equip(hover); menu.m.visible = false; sound('click'); }
@@ -4420,6 +4453,9 @@ function receive(m) {
   if (m?.t === 'flare') { if (Number.isInteger(m.k)) dropFlares(m.k, true); return; }
   if (m?.t === 'zoo') { if (!isHost && Array.isArray(m.a)) m.a.forEach((v, i) => { if (zoo[i] && nums(v, 4)) [zoo[i].x, zoo[i].z, zoo[i].yaw, zoo[i].hp] = v; }); return; }
   if (m?.t === 'zhit') { if (Number.isInteger(m.n) && Number.isInteger(m.i) && nums(m.at, 3) && Number.isFinite(m.d)) zooWound(m.n, m.i, m.at, m.d); return; }
+  if (m?.t === 'claim') { if (m.k === myNumber && parked) { dropJet(parked); parked = null; } return; }
+  if (m?.t === 'c4') { if (typeof m.id === 'string') blowC4(m.id); return; }
+  if (m?.t === 'tur') { if (nums(m.a, 2) && !gunner) { turretGun.rotation.set(m.a[0], m.a[1], 0, 'YXZ'); if (m.f) turretFire(false); } return; }
   if (m?.t === 'boom') { if (nums(m.p, 3) && Number.isFinite(m.s)) planeBlast(new THREE.Vector3(...m.p), Math.min(1.2, m.s)); return; }
   if (m?.t === 'msl') { if (Number.isInteger(m.k) && Number.isFinite(m.v) && nums(m.s, 6)) fireMissile(new THREE.Vector3(...m.s.slice(0, 3)), new THREE.Vector3(...m.s.slice(3)), m.k, m.v, false); return; }
   if (m?.t === 'jethit') { if (Number.isFinite(m.d)) { if (m.to === -1) { if (isHost) hurtPlane(m.d, nums(m.p, 3) ? new THREE.Vector3(...m.p) : undefined); } else if (m.to === myNumber) { if (m.body) { if (ride2 && Number.isFinite(m.body)) me.hp = Math.max(0, me.hp - m.body); } else hurtJet(m.d); } } return; }
@@ -4502,7 +4538,7 @@ $('host').onclick = async () => {
     conns.set(c.peer, c);
     c.send({ t: 'welcome', n: c.number, id: c.peer });
     c.on('data', (m) => {
-      if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom'].includes(m?.t)) return;
+      if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom', 'claim', 'c4', 'tur'].includes(m?.t)) return;
       m.id = c.peer; m.n = c.number;
       receive(m);
       for (const [id, other] of conns) if (id !== c.peer && other.open) other.send(m);
@@ -4725,6 +4761,11 @@ function enterCar() {
   turnView(ride.yaw - Math.atan2(-look.x, -look.z));
   seatY = 1.17 - camera.position.y; // a driver's eye height, however tall you are
   sitInCar();
+}
+const gloves = [0, 1].map(() => { const g = mesh(new THREE.CapsuleGeometry(0.035, 0.07, 6, 12).rotateX(Math.PI / 2), std(0x1c1f22, 0.7, 0.1), scene); g.visible = false; g.userData.soft = true; return g; });
+function seatedBody(on) {
+  me.body.group.visible = !on;
+  gloves.forEach((g, i) => { g.visible = on; if (on) { g.position.copy(rawHands[i].p); g.quaternion.copy(rawHands[i].q); } });
 }
 function driverView(on) {
   car.traverse((o) => { for (const m of [o.material].flat()) if (m) { m.userData.side ??= m.side; const side = on ? THREE.FrontSide : m.userData.side; if (m.side !== side) { m.side = side; m.needsUpdate = true; } } });
@@ -5021,6 +5062,7 @@ function move(dt) {
   if (stick && !stickWas) crouching = !crouching;
   stickWas = stick;
   crouch += ((crouching && !seat && !me.ragdoll ? 1 : 0) - crouch) * Math.min(1, 8 * dt);
+  if (turretRide(dt)) return;
   if (jetRide(dt)) return;
   if (special(dt)) { resolve(); return; }
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
@@ -5050,7 +5092,7 @@ function move(dt) {
   if (moving > 0.2 && !airborne) gait += dt * 7;
   // a hurt leg slows you and dips as you put weight on it
   const limp = crawl ? 0 : Math.max(0, (70 - worst) / 70);
-  const speed = (1 - 0.5 * crouch) * (crawl ? 1.1 : 6.2 * (0.35 + 0.65 * (leftLeg + rightLeg) / 200) * (1 - limp * 0.5 * Math.max(0, Math.sin(gait))));
+  const speed = (1 - 0.5 * crouch) * (crawl ? 1.265 : 7.13 * (0.35 + 0.65 * (leftLeg + rightLeg) / 200) * (1 - limp * 0.5 * Math.max(0, Math.sin(gait))));
   const step = new THREE.Vector3(mx, 0, mz).clampLength(0, me.ragdoll ? 0 : 1).applyAxisAngle(UP, yaw).multiplyScalar(speed * dt);
   // try each axis on its own so you slide along walls
   for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
@@ -5200,6 +5242,7 @@ function damage() {
 }
 function repair() {
   if (ride2) leaveJet();
+  if (parked) { dropJet(parked); parked = null; }
   setHurt(0); launched = 0;
   Object.assign(flight, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, wreck: false, lostWing: false, resets: flight.resets + 1 });
   for (const d of debris.splice(0)) cityRoot.remove(d.g);
@@ -5824,7 +5867,17 @@ function launchJet() {
   away = ride2.view; seat = null; climbed = false; holding[0] = holding[1] = null; rig.rotation.z = flip = 0;
   ride2.off = -new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
 }
+let parked = null, enterWas = false;
 function leaveJet() {
+  const j = ride2;
+  if (j.hp > 0 && j.speed < 15 && j.y < GROUND + Math.max(0, height(j.x, j.z)) + 2.5) { // on the ground: it waits 30 s
+    rig.rotation.set(0, j.yaw + j.off, 0);
+    if (parked) dropJet(parked);
+    parked = j; j.ttl = 30; j.speed = j.th = 0; j.fire = false; ride2 = null; lockRing.visible = false;
+    away = new THREE.Matrix4(); rise = 0;
+    camera.getWorldPosition(head); shift(j.x + 8 * Math.cos(j.yaw) - head.x, 0, j.z - 8 * Math.sin(j.yaw) - head.z); shift(0, GROUND - rig.position.y, 0); floor = shown = GROUND;
+    return;
+  }
   dropJet(ride2); ride2 = null; lockRing.visible = false; away = null; rise = 0;
   camera.getWorldPosition(head); shift(-head.x, -rig.position.y, -8 - head.z); floor = shown = 0;
 }
@@ -5908,7 +5961,80 @@ function lockWarning() { // beeps speed up as the lock builds, with two echoes
 }
 button(0.34, 2.72, -16.45, () => dropFlares(-1), [0, 1, 0], 0.05, red, 'FLARES');
 const damageTarget = (key, d) => key < 0 ? hurtPlane(d) : send({ t: 'jethit', to: key, d });
+function boardJet() {
+  const y = !!keys.KeyY || [...(renderer.xr.getSession()?.inputSources ?? [])].some((i) => i.handedness === 'left' && i.gamepad?.buttons[5]?.pressed);
+  const pressed = y && !enterWas; enterWas = y;
+  if (!pressed || ride2 || driving || me.ragdoll || !away) return false;
+  camera.getWorldPosition(head);
+  const near = (v) => Math.hypot(v.x - head.x, v.z - head.z) < 11;
+  if (parked && near(parked.g.position)) { ride2 = parked; parked = null; }
+  else {
+    const found = [...remoteJets].find(([, r]) => r.parked && near(r.g.position));
+    if (!found) return false;
+    const [k, r] = found, e = new THREE.Euler().setFromQuaternion(r.g.quaternion, 'YXZ'), at = r.g.position;
+    send({ t: 'claim', k });
+    ride2 = Object.assign(newJet(), { x: at.x, y: at.y, z: at.z, yaw: e.y, pitch: 0, roll: 0, speed: 0, th: 0, hp: r.hp, lock: 0, gun: 0, missile: 0, fire: false, view: new THREE.Matrix4(), seen: r.hp });
+    dropJet(r); remoteJets.delete(k);
+  }
+  rig.rotation.order = 'YXZ'; me.body.yaw = null; away = ride2.view; yWas = true; climbed = false;
+  ride2.off = -new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+  return true;
+}
+const turret = new THREE.Group(), turretGun = new THREE.Group();
+let gunner = false, turretWas = false, turretNext = 0;
+{
+  const steel = std(0x4a505a, 0.2, 0.95), black = std(0x14171c, 0.35, 0.8), brassM = std(0xd9a441, 0.25, 1);
+  turret.position.set(0, 6.4, 50); planeRoot.add(turret);
+  mesh(new THREE.CylinderGeometry(1, 1.2, 0.5, 32), steel, turret, 0, -0.6, 0); mesh(new THREE.TorusGeometry(1.05, 0.08, 10, 40), black, turret, 0, -0.35, 0).rotation.x = Math.PI / 2;
+  turretGun.position.y = 0.1; turret.add(turretGun);
+  for (const x of [-0.55, 0.55]) {
+    mesh(new RoundedBoxGeometry(0.28, 0.3, 0.9, 2, 0.05), steel, turretGun, x, 0, 0.3);
+    for (let i = 0; i < 6; i++) mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.7, 10).rotateX(Math.PI / 2), black, turretGun, x + Math.cos(i * 1.047) * 0.08, Math.sin(i * 1.047) * 0.08, 1.5);
+    for (const z of [0.9, 1.6, 2.3]) mesh(new THREE.TorusGeometry(0.11, 0.022, 8, 24), steel, turretGun, x, 0, z);
+    mesh(new RoundedBoxGeometry(0.22, 0.3, 0.35, 2, 0.04), black, turretGun, x * 1.55, -0.1, 0.2);
+    for (let i = 0; i < 8; i++) mesh(new THREE.CapsuleGeometry(0.025, 0.09, 4, 8), brassM, turretGun, x * (1.45 - i * 0.05), -0.05 + Math.sin(i * 0.5) * 0.08, 0.2);
+  }
+  mesh(new THREE.TorusGeometry(0.09, 0.008, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff3020 }), turretGun, 0, 0.3, 0.6);
+  turret.traverse((o) => { o.userData.soft = true; });
+}
+function turretFire(who) {
+  const now = performance.now() / 1000;
+  if (now < turretNext) return;
+  turretNext = now + 0.07;
+  turretGun.updateWorldMatrix(true, false);
+  const dir = new THREE.Vector3(0, 0, 1).transformDirection(turretGun.matrixWorld).transformDirection(cityRoot.matrixWorld.clone().invert());
+  for (const x of [-0.55, 0.55]) {
+    const w = turretGun.localToWorld(new THREE.Vector3(x, 0, 2.5)), from = cityRoot.worldToLocal(w.clone());
+    const m = new THREE.Group(); m.position.copy(from); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir); cityRoot.add(m);
+    mesh(jetSlugGeo, jetSlugMat, m); mesh(jetTailGeo, jetTailMat, m);
+    slugs.push({ m, v: dir.clone().multiplyScalar(650), life: 1.3, mine: who, turret: true });
+    for (let i = 0; i < 5; i++) flames.emit(w.clone(), scatter(5), { life: 0.07, size: 1.2, color: [1, 0.75, 0.3], gravity: 0 });
+    jetLight.position.copy(from);
+  }
+  jetLight.intensity = 300; gunshot(who ? 1 : 0.5);
+}
+function turretRide(dt) {
+  const pads = [...(renderer.xr.getSession()?.inputSources ?? [])];
+  const y = !!keys.KeyY || pads.some((i) => i.handedness === 'left' && i.gamepad?.buttons[5]?.pressed);
+  const pressed = y && !turretWas; turretWas = y;
+  camera.getWorldPosition(head);
+  if (gunner && (me.ragdoll || away)) gunner = false;
+  if (!gunner) {
+    if (!pressed || ride2 || driving || away || me.ragdoll || Math.abs(head.x) > 3 || head.z < 36 || head.z > 47) return false;
+    gunner = true; climbed = false; seat = null; yWas = true;
+  } else if (pressed) { gunner = false; yWas = true; shift(-head.x, -rig.position.y, 40 - head.z); floor = shown = 0; return true; }
+  const eye = planeRoot.localToWorld(new THREE.Vector3(0, 7.3, 49.6));
+  shift(eye.x - head.x, eye.y - head.y, eye.z - head.z); floor = shown = eye.y - 1.45;
+  const look = camera.getWorldDirection(new THREE.Vector3()).transformDirection(planeRoot.matrixWorld.clone().invert());
+  turretGun.rotation.set(-Math.asin(limit(look.y, -0.5, 1)), Math.atan2(look.x, look.z), 0, 'YXZ');
+  const fire = !!keys.Space || pads.some((i) => i.handedness === 'right' && i.gamepad?.buttons[0]?.value > 0.5);
+  if (fire) turretFire(true);
+  send({ t: 'tur', a: [turretGun.rotation.x, turretGun.rotation.y], f: fire });
+  return true;
+}
 function jetRide(dt) {
+  if (parked && (parked.ttl -= dt) <= 0) { dropJet(parked); parked = null; }
+  if (boardJet()) return true;
   if (!ride2) return false;
   if (me.ragdoll || away !== ride2.view) { dropJet(ride2); ride2 = null; lockRing.visible = false; return false; }
   const j = ride2, pads = [...(renderer.xr.getSession()?.inputSources ?? [])];
@@ -5937,6 +6063,7 @@ function jetRide(dt) {
   if (j.hp <= 0 && at.y <= GROUND + Math.max(0, height(at.x, at.z)) + 1.6) { explode3(at); leaveJet(); respawn(); return true; }
   if (j.hp > 0) at.y = Math.max(GROUND + 1.6, at.y - (1 - lift) * 15 * dt);
   if (at.y <= GROUND + 1.6 && (j.pitch < -0.25 && j.speed > 60)) { explode3(at); leaveJet(); return true; }
+  if (j.speed > 15 && cityHit(at.x, at.y - 0.8, at.z)) { explode3(at); leaveJet(); respawn(); return true; }
   j.bump = (j.bump || 0) - dt;
   if (j.hp > 0 && j.bump <= 0 && j.speed > 5) { // collisions with the plane and other jets
     const other = [...remoteJets].find(([, r]) => r.g.position.distanceTo(at) < 7);
@@ -6009,6 +6136,9 @@ function tracer(j) { // one brrrt: a slug, a flash and a deep thump every 45 ms
   jetLight.position.copy(from); jetLight.intensity = 260;
   j.g.userData.flash.scale.setScalar(0.8 + Math.random() * 0.8); j.g.userData.flash.rotation.z = Math.random() * 6.3;
   for (let n = 0; n < 3; n++) flames.emit(cityRoot.localToWorld(from.clone()), scatter(3), { life: 0.06, size: 1.3, color: [1, 0.8, 0.35], gravity: 0 });
+  const brass = mesh(jetSlugGeo, jetSlugMat, cityRoot); brass.position.copy(from); brass.scale.setScalar(0.7);
+  slugs.push({ m: brass, v: new THREE.Vector3(1, -2, 0).applyQuaternion(j.g.quaternion).multiplyScalar(4).add(scatter(2)).add(dir.clone().multiplyScalar(j.speed ? j.speed / 650 : 0)), life: 0.7, casing: true });
+  puffs.emit(cityRoot.localToWorld(from.clone()), scatter(1.5), { life: 0.6, size: 0.3, grow: 4, color: [0.6, 0.6, 0.6], a: 0.3, drag: 2 });
   gunshot(j === ride2 ? 1 : 0.4);
 }
 function explode3(at) { // missile blast, at a point in the world
@@ -6031,7 +6161,7 @@ function receiveJet(m) {
   const next = new THREE.Vector3(x, y, z);
   r.vel = r.at && r.age > 0.01 ? next.clone().sub(r.last).divideScalar(Math.max(0.05, r.age)) : new THREE.Vector3();
   r.last = next.clone();
-  Object.assign(r, { at: next, q: jetQ({ yaw, pitch, roll }), fire: !!m.f, age: 0, hp: Number.isFinite(m.h) ? m.h : 100, lockKey: m.l, lock: +m.lt || 0 });
+  Object.assign(r, { at: next, q: jetQ({ yaw, pitch, roll }), fire: !!m.f, age: 0, parked: !!m.pk, hp: Number.isFinite(m.h) ? m.h : 100, lockKey: m.l, lock: +m.lt || 0 });
 }
 function updateJets(dt) {
   jetNoise(dt);
@@ -6067,8 +6197,9 @@ function updateJets(dt) {
     const b = slugs[i]; let hit = false;
     for (let k = 0; k < 6 && !hit; k++) {
       b.m.position.addScaledVector(b.v, dt / 6);
+      if (b.casing) { b.v.y -= 1.5; b.m.rotateX(0.5); }
       if (!b.mine) continue;
-      if (jetHits(b.m.position)) { hit = true; damageTarget(-1, 0.2); if ((b.n = (planeHits = (planeHits + 1) % 8)) === 0) planeBlast(b.m.position.clone().applyMatrix4(placeOf().invert()), 0.3, true); }
+      if (!b.turret && jetHits(b.m.position)) { hit = true; damageTarget(-1, 0.2); if ((b.n = (planeHits = (planeHits + 1) % 8)) === 0) planeBlast(b.m.position.clone().applyMatrix4(placeOf().invert()), 0.3, true); }
       else for (const [key, r] of remoteJets) if (b.m.position.distanceTo(r.g.position) < 5) { hit = true; damageTarget(key, 4); break; }
     }
     if (hit) { const w = cityRoot.localToWorld(b.m.position.clone()); for (let n = 0; n < 6; n++) flames.emit(w.clone(), scatter(9), { life: 0.25, size: 0.7, color: [1, 0.7, 0.3], gravity: 0 }); }
@@ -6167,6 +6298,7 @@ renderer.setAnimationLoop(guard(() => {
   if (me.ragdoll && me.down > 6) respawn();
   driverView(driving);
   if (driving && [...(renderer.xr.getSession()?.inputSources ?? [])].some((i) => i.handedness === 'right' && i.gamepad?.buttons[5]?.pressed)) leaveCar();
+  seatedBody(!!ride2 || gunner);
   veil.material.opacity = ride2?.hp <= 0 ? (performance.now() % 350 < 175 ? 0.55 : 0.05) : driving ? 0 : me.ragdoll ? 0.55 : me.hp < 35 && !seat && !ride2 ? 0.2 : 0;
   veil.visible = veil.material.opacity > 0;
   const k = 1 - Math.exp(-15 * dt);
@@ -6210,6 +6342,7 @@ renderer.setAnimationLoop(guard(() => {
     sendTimer = 1 / 20;
     if (isHost && ++doorTick % 20 === 0) { sendDoors(); send({ t: 'jets', h: jetHurt }); }
     if (ride2) send({ t: 'jet', k: myNumber, s: [ride2.x, ride2.y, ride2.z, ride2.yaw, ride2.pitch, ride2.roll], f: ride2.fire, h: ride2.hp, l: ride2.lock > 0 ? ride2.key : null, lt: ride2.lock });
+    if (parked) send({ t: 'jet', k: myNumber, s: [parked.x, parked.y, parked.z, parked.yaw, 0, 0], f: false, h: parked.hp, pk: true });
     send({ t: 'pose', n: myNumber, d: inPlane([...pose.head.toArray(), ...pose.headQ.toArray(),
       ...pose.hands.flatMap((h) => [...h.p.toArray(), ...h.q.toArray()]), pose.floor, me.hp, equipped, ...pose.hands[0].c, ...pose.hands[1].c, pose.two ? 1 : 0, pose.crawl ? 1 : 0, ...pose.hold]) });
     if (driving || (isHost && carBusy <= 0 && doorTick % 20 === 10)) send(carState());
