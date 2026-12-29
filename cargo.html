@@ -19,12 +19,16 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 16</small>
+  <b>Cargo Chaos VR</b> <small>version 17</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
   <small>Left stick: walk. Right stick: turn. X: weapon menu. Right trigger: select or fire. Hold right grip to keep a weapon, release to drop, squeeze on a glowing one to pick it up. Left grip near the weapon: hold with both hands. Click the right stick to jump. Swing to use melee or punch. Flying: hold grip on a yoke or throttle lever in the cockpit. Left stick also steers and right stick up/down sets throttle while you hold them.</small>
 </div>
+<script>
+  addEventListener('error', (e) => { const s = document.getElementById('status'); if (s) s.textContent = 'Error: ' + e.message + ' (line ' + e.lineno + ')'; });
+  addEventListener('unhandledrejection', (e) => { const s = document.getElementById('status'); if (s) s.textContent = 'Error: ' + (e.reason?.message || e.reason); });
+</script>
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -43,7 +47,6 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFoveation(1);
 document.body.appendChild(renderer.domElement);
-document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf08a5d);
@@ -174,6 +177,7 @@ function outward(pos, index) {
 }
 
 // ---------- Weapons, described as [material, shape] pairs. f = forward, u = up ----------
+const red = new THREE.MeshStandardMaterial({ color: 0xd8201a, emissive: 0x500000 });
 function weaponShapes(kind) {
   const out = [];
   const add = (material, rings, sides) => out.push([material, loft(rings, sides)]);
@@ -916,6 +920,9 @@ for (const x of [-2.36, -0.64]) {
   solid(mesh(new THREE.ShapeGeometry(shape, 24), mat(liningTex, 0.8, 0.1), scene, 0, 0, -12.06)).material.side = THREE.DoubleSide;
 }
 for (const x of [0.56, 1.94]) round(0.08, 2, 0.12, metal, x, 1, -12, 0.03);
+const chrome = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, metalness: 0.9, roughness: 0.14 });
+chrome.envMap = texture('#667', (g) => { const k = g.createLinearGradient(0, 0, 0, 256); [[0, '#2b2f6b'], [0.4, '#ffd0a0'], [0.55, '#fff'], [1, '#222630']].forEach(([a, c]) => k.addColorStop(a, c)); g.fillStyle = k; g.fillRect(0, 0, 256, 256); });
+chrome.envMap.mapping = THREE.EquirectangularReflectionMapping;
 {
   const rug = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('#6e2630', (g) => speckle(g, 9000, ['#00000050', '#e8c07a40']), 3) });
   const timber = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.6 });
@@ -1042,7 +1049,6 @@ const overhead = round(1.5, 0.08, 0.9, black, 0, 4.55, -16.3, 0.035);
 overhead.rotation.x = 0.25;
 for (let i = 0; i < 48; i++) mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), i % 9 ? metal : webbing, overhead, (i % 8 - 3.5) * 0.17, -0.055, (Math.floor(i / 8) - 2.5) * 0.13);
 // pilot seats and control yokes
-const red = new THREE.MeshStandardMaterial({ color: 0xd8201a, emissive: 0x500000 });
 const leather = new THREE.MeshStandardMaterial({ color: 0x2c2620, roughness: 0.6 });
 for (const x of [-1.15]) {
   mesh(new THREE.CylinderGeometry(0.09, 0.17, 0.4, 16), metal, scene, x, 2.4, -15.75);
@@ -1088,9 +1094,6 @@ rearWall.visible = false;
 }
 // ----- outside: wings, engines, tail and wheels -----
 rearWall.scale.x = WIDE;
-const chrome = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, metalness: 0.9, roughness: 0.14 });
-chrome.envMap = texture('#667', (g) => { const k = g.createLinearGradient(0, 0, 0, 256); [[0, '#2b2f6b'], [0.4, '#ffd0a0'], [0.55, '#fff'], [1, '#222630']].forEach(([a, c]) => k.addColorStop(a, c)); g.fillStyle = k; g.fillRect(0, 0, 256, 256); });
-chrome.envMap.mapping = THREE.EquirectangularReflectionMapping;
 for (let x = -3.52; x <= 3.53; x += 0.32) round(0.11, 0.022, 53, chrome, x, 0.002, 15.4, 0.01);
 const sign = (lines, bg, fg, w, h, x, y, z, ry, parent = scene) => {
   const m = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ roughness: 0.7, map: texture(bg, (g) => {
@@ -4362,6 +4365,7 @@ renderer.setAnimationLoop(() => {
   }
   renderer.render(scene, camera);
 });
+document.body.appendChild(VRButton.createButton(renderer));
 </script>
 </body>
 </html>
