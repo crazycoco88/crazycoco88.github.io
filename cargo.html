@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 10</small>
+  <b>Cargo Chaos VR</b> <small>version 11</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -714,6 +714,10 @@ const panes = windows.map((w) => {
 
 // does the path from a to b pass through the hull? (worked out directly, so it costs almost nothing)
 function shellCross(a, b) {
+  if (JET) { // bullets stop on the model's own walls
+    const d = b.clone().sub(a), far = d.length(), h = far > 0 && cast(a, d.normalize(), far);
+    return h ? { point: a.clone().addScaledVector(d, h.d), normal: d.clone().negate(), pane: -1 } : null;
+  }
   const side = (p) => { const [r, cy] = profile(p.z); return Math.hypot(p.x / WIDE, p.y - cy) - r; };
   const steps = Math.ceil(a.distanceTo(b) / 0.8) || 1;
   let previous = a.clone(), was = side(a);
@@ -1092,8 +1096,125 @@ for (const o of scene.children.slice(planeStart)) if (o.material === paint) o.ca
 planeRoot.add(...scene.children.slice(planeStart), ...scene.children.filter((o) => o.isPointLight));
 scene.add(planeRoot);
 
+// ---------- The model is the whole plane, inside and out, and its triangles are the hitboxes ----------
+const K = 2, DZ = 3, HINGE = DZ + 12.8, DOOR = 13.6, CELLS = new Map();
+let deck = 2.2, rampNode = null, rampRest = null, wallX = 3.9;
+const doorway = (p) => Math.abs(p.x) > 2 && p.y > 0.03 && p.y < 2.4 && Math.abs(p.z - DOOR) < 0.7;
+const cellsAt = (x, z) => CELLS.get(`${Math.floor(x)},${Math.floor(z)}`) || [];
+const probe = new THREE.Ray(), rayHit = new THREE.Vector3();
+function cast(from, dir, far) { // nearest model triangle along a short ray
+  probe.set(from, dir);
+  let best = null;
+  const end = from.clone().addScaledVector(dir, far);
+  for (let x = Math.floor(Math.min(from.x, end.x)); x <= Math.floor(Math.max(from.x, end.x)); x++)
+    for (let z = Math.floor(Math.min(from.z, end.z)); z <= Math.floor(Math.max(from.z, end.z)); z++)
+      for (const t of CELLS.get(`${x},${z}`) || []) {
+        if (!probe.intersectTriangle(t.a, t.b, t.c, false, rayHit)) continue;
+        const d = rayHit.distanceTo(from);
+        if (d <= far && (!best || d < best.d) && !(doorway(rayHit) && exits[rayHit.x > 0 ? 1 : 0].open)) best = { d, y: rayHit.y, x: rayHit.x, up: Math.abs(t.n.y) };
+      }
+  return best;
+}
+const DOWN = new THREE.Vector3(0, -1, 0);
+function surfaceUnder(x, z, from) {
+  const o = new THREE.Vector3(x, from, z);
+  for (let i = 0; i < 6; i++) {
+    const h = cast(o, DOWN, o.y + 2);
+    if (!h) return null;
+    if (h.up > 0.5) return h.y;
+    o.y = h.y - 0.02;
+  }
+  return null;
+}
+function jetFloor(x, z, feet) {
+  if (z >= HINGE && z < HINGE + 12.4 && Math.abs(x) < 2.8) {
+    if (closed > 0.5) return feet < -0.5 ? -1.5 : null;
+    return -1.5 * (z - HINGE) / 12.4;
+  }
+  if (z > -14 && z < -10.5 && Math.abs(x) < 0.8 && deck > 0.3 && feet > -0.3) return Math.min(deck, deck * (-10.5 - z) / 3.5); // steps to the flight deck
+  const y = surfaceUnder(x, z, feet + 0.6);
+  if (y !== null && y > -1.45) return y;
+  return flying() ? null : -1.5;
+}
+function jetPush(feet) {
+  for (const h of [0.45, 1.2]) for (let i = 0; i < 8; i++) {
+    camera.getWorldPosition(head);
+    const dir = new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4));
+    const from = new THREE.Vector3(head.x, Math.min(head.y, feet + h), head.z), hit = cast(from, dir, BODY);
+    if (hit && hit.up < 0.6) shift(-dir.x * (BODY - hit.d), 0, -dir.z * (BODY - hit.d));
+  }
+}
+if (JET) {
+  // clear out the old plane
+  for (const o of [...planeRoot.children]) if (!o.isLight && !props.includes(o) && !yokes.includes(o) && !levers.includes(o) && !exits.some((e) => e.g === o)) planeRoot.remove(o);
+  world.length = panes.length = windows.length = buttons.length = seats.length = props.length = 0;
+  for (const w of wings) w.g.clear();
+
+  const model = JET;
+  model.rotation.y = Math.PI;
+  model.scale.setScalar(K);
+  model.position.set(0, -0.75 * K, DZ);
+  planeRoot.add(model);
+  planeRoot.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if (/^propeller_[LR]_(inner|outer)$/.test(o.name)) props.push(o);
+    if (o.name === 'ramp') { rampNode = o; rampRest = o.quaternion.clone(); }
+    if (!o.isMesh) return;
+    const name = `${o.parent?.name} ${o.name}`;
+    o.material = o.material.clone();
+    if (/fuselage|interior/.test(name)) { // cut the two side doorways
+      o.material.onBeforeCompile = (sh) => {
+        sh.vertexShader = 'varying vec3 wp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nwp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = 'varying vec3 wp;\n' + sh.fragmentShader.replace('void main() {', `void main() {\nif (abs(wp.x) > 2.0 && wp.y > 0.03 && wp.y < 2.4 && abs(wp.z - ${DOOR.toFixed(1)}) < 0.7) discard;`);
+      };
+      o.material.customProgramCacheKey = () => 'doorway';
+      o.material.side = THREE.DoubleSide;
+    }
+    if (/ramp|propeller/.test(name)) return;
+    const pos = o.geometry.attributes.position, index = o.geometry.index;
+    const point = (i) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld);
+    for (let i = 0, n = index ? index.count : pos.count; i < n; i += 3) {
+      const t = new THREE.Triangle(point(i), point(i + 1), point(i + 2));
+      t.n = t.getNormal(new THREE.Vector3());
+      const xs = [t.a.x, t.b.x, t.c.x], zs = [t.a.z, t.b.z, t.c.z];
+      for (let x = Math.floor(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++)
+        for (let z = Math.floor(Math.min(...zs)); z <= Math.floor(Math.max(...zs)); z++) {
+          const key = `${x},${z}`;
+          if (!CELLS.has(key)) CELLS.set(key, []);
+          CELLS.get(key).push(t);
+        }
+    }
+  });
+  deck = surfaceUnder(0.5, -15, 4) ?? 2.6;
+  wallX = cast(new THREE.Vector3(0, 1.2, DOOR - 1.2), new THREE.Vector3(1, 0, 0), 6)?.x ?? 3.9;
+
+  for (const e of exits) { // sliding doors that follow the curve of the new wall
+    e.g.clear();
+    planeRoot.add(e.g);
+    const xs = [0.05, 0.85, 1.65, 2.4].map((y) => [y, (cast(new THREE.Vector3(0, Math.max(y, 0.3), DOOR - 0.8), new THREE.Vector3(e.s, 0, 0), 6)?.x ?? e.s * wallX) + e.s * 0.04]);
+    for (let i = 0; i < 3; i++) {
+      const [y0, x0] = xs[i], [y1, x1] = xs[i + 1];
+      const p = round(0.08, Math.hypot(x1 - x0, y1 - y0) + 0.03, 1.42, metal, (x0 + x1) / 2, (y0 + y1) / 2, DOOR, 0.03, e.g);
+      p.rotation.z = -Math.atan((x1 - x0) / (y1 - y0));
+    }
+    round(0.14, 0.5, 0.4, black, xs[2][1], 1.62, DOOR, 0.06, e.g);
+    round(0.16, 0.4, 0.3, glass, xs[2][1], 1.62, DOOR, 0.07, e.g);
+    round(0.18, 0.08, 0.34, black, xs[1][1], 1.1, DOOR - 0.45, 0.03, e.g);
+  }
+  const before = scene.children.length;
+  button(wallX - 0.12, 1.25, HINGE - 0.9, () => { doorOpen = !doorOpen; sendDoors(); }, [-1, 0, 0], 0.09, red, 'BAY DOOR');
+  for (const e of exits) button(e.s * (wallX - 0.12), 1.25, DOOR - 1.1, () => { e.open = !e.open; sendDoors(); }, [-e.s, 0, 0], 0.09, red, 'EXIT');
+  planeRoot.add(...scene.children.slice(before));
+  cabOpen = true;
+  for (const y of yokes) y.position.y = deck + 0.8;
+  for (const l of levers) { l.position.y += deck - 2.2; l.position.z -= 1.25; }
+  for (const x of [-1, 1]) { seats.push([x, deck + 0.55, -17]); round(0.6, 0.1, 0.6, leather, x, deck + 0.5, -17, 0.04, planeRoot); round(0.6, 0.8, 0.12, leather, x, deck + 0.95, -16.68, 0.05, planeRoot); }
+  for (const x of [-1, 1]) for (const z of [-4, 0, 4]) { seats.push([x * (wallX - 0.5), 0.49, z]); round(0.5, 0.1, 0.6, webbing, x * (wallX - 0.5), 0.46, z, 0.04, planeRoot); round(0.08, 0.6, 0.6, webbing, x * (wallX - 0.24), 0.82, z, 0.03, planeRoot); }
+}
+
 // ---------- Where you can stand (feet = how high you are now, so you can jump onto things) ----------
 function floorAt(x, z, feet = 0) {
+  if (JET) return jetFloor(x, z, feet);
   const ax = Math.abs(x);
   if (flying() && (z >= 48 || ax >= 6.1 || z <= -25)) return null;
   if (feet > 1.5 && z > -12.25 && z < -11.75 && (!cabOpen || x < -2.2 || x > -0.8)) return null;
@@ -3391,6 +3512,7 @@ function resolve() {
   if (seat || away || me.ragdoll || flip) return;
   camera.getWorldPosition(head);
   const lo = floor + 0.32, hi = head.y + 0.1;
+  if (JET) return jetPush(lo - 0.32);
   for (const b of BOXES) pushOut(b, lo, hi);
   if (!cabOpen) pushOut(doorBox, lo, hi);
   const [rad, cy] = profile(head.z), gate = (head.z > 41.5 && closed < 0.5) || (Math.abs(head.z - 26) < 0.5 && exits.some((e) => e.open && e.s * head.x > 0));
@@ -3714,7 +3836,7 @@ function engineSound() {
 let gale = null;
 function blow(dt) {
   const holes = panes.filter((p) => p.hp <= 0).map((p) => [p.middle.x, p.middle.z, 1.5, p.middle.y]);
-  for (const e of exits) if (e.open) holes.push([e.s * 5.6, 26, 4.5, 1.2]);
+  for (const e of exits) if (e.open) holes.push(JET ? [e.s * wallX, DOOR, 4.5, 1.2] : [e.s * 5.6, 26, 4.5, 1.2]);
   if (closed < 0.5) holes.push([0, 47, 4.5, 1]);
   const force = flying() && holes.length ? Math.min(1, flight.speed / 60) : 0;
   if (audio && !gale) {
@@ -3800,6 +3922,7 @@ function updateFlight(dt) {
   closed = ease(closed, doorOpen ? 0 : 1, 2, dt);
   for (const e of exits) { e.t = ease(e.t ?? 0, e.open ? 1 : 0, 5, dt); e.g.position.set(e.s * 0.28 * Math.min(1, e.t * 3), 0, 1.35 * e.t); }
   cabDoor.position.x = ease(cabDoor.position.x, cabOpen ? 1.4 : 0, 5, dt);
+  if (rampNode) rampNode.quaternion.copy(rampRest).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.52 * (1 - closed)));
   for (const b of buttons) {
     const c = b.g.getWorldPosition(new THREE.Vector3()), on = rawHands.some((h) => h.p.distanceTo(c) < b.reach);
     if (on && !b.was) {
@@ -3831,7 +3954,7 @@ function updateFlight(dt) {
   if (moving) leaveOutside();
   const spin = 2 + flight.throttle * 34 + flight.speed * 0.15;
   for (const p of props) p.rotation.z += spin * dt;
-  for (const y of yokes) { y.rotation.z = -flight.ix * 0.6; y.position.z = -16.5 + flight.iy * 0.09; }
+  for (const y of yokes) { y.rotation.z = -flight.ix * 0.6; y.position.z = (JET ? -17.75 : -16.5) + flight.iy * 0.09; }
   for (const l of levers) l.rotation.x = 0.55 - flight.throttle * 1.1;
   engineSound();
   if ((infoTimer -= dt) <= 0) {
