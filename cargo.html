@@ -5735,6 +5735,27 @@ function updateJets(dt) {
   for (const j of jets) if ((j.flashT -= dt) <= 0) j.g.userData.flash.visible = false;
   boomGlow -= dt; if (boomGlow <= 0) jetLight.intensity *= Math.exp(-30 * dt);
 }
+function jetNoise(dt) {
+  if (!audio) return;
+  if (!jetAudio) {
+    const out = audio.createGain(); out.gain.value = 0; out.connect(audio.destination);
+    const layer = (type, freq, q, level) => { const n = audio.createBufferSource(), f = audio.createBiquadFilter(), v = audio.createGain(); n.buffer = noiseBuffer; n.loop = true; n.playbackRate.value = 0.8 + Math.random() * 0.4; f.type = type; f.frequency.value = freq; f.Q.value = q; v.gain.value = level; n.connect(f).connect(v).connect(out); n.start(); return f; };
+    layer('lowpass', 160, 0.7, 1.6); const roar = layer('bandpass', 650, 0.8, 0.8); layer('highpass', 5000, 0.7, 0.12);
+    const whine = [2350, 2368, 4720].map((f, i) => { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = f; v.gain.value = i === 2 ? 0.008 : 0.02; o.connect(v).connect(out); o.start(); return o; });
+    const wind = audio.createBufferSource(), band = audio.createBiquadFilter(), air = audio.createGain();
+    wind.buffer = noiseBuffer; wind.loop = true; band.type = 'bandpass'; band.Q.value = 0.5; air.gain.value = 0; wind.connect(band).connect(air).connect(audio.destination); wind.start();
+    jetAudio = { out, roar, whine, band, air };
+  }
+  const t = audio.currentTime;
+  camera.getWorldPosition(head);
+  let near = 0;
+  for (const j of jets) near += 14 / (14 + j.g.getWorldPosition(new THREE.Vector3()).distanceTo(head));
+  jetAudio.out.gain.setTargetAtTime(near * 0.16, t, 0.3);
+  jetAudio.roar.frequency.setTargetAtTime(flying() ? 850 + Math.sin(t * 0.7) * 150 : 450, t, 0.5);
+  jetAudio.whine.forEach((o, i) => o.detune.setTargetAtTime(flying() ? 250 : -500, t, 1.5));
+  jetAudio.band.frequency.setTargetAtTime(250 + flight.speed * 6, t, 0.2);
+  jetAudio.air.gain.setTargetAtTime(flying() ? Math.min(0.12, flight.speed * 0.0012) : 0, t, 0.3);
+}
 button(-0.25, 0.3, -12.1, () => launchJet(), [0, 0, -1], 0.07, red, 'FIGHTERS');
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
