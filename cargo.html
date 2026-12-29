@@ -4712,7 +4712,7 @@ function sitInCar() {
   camera.getWorldPosition(head);
   const c = Math.cos(ride.yaw), n = Math.sin(ride.yaw), lx = -0.36, lz = 0.15;
   floor = shown = ride.y;
-  shift(ride.x + lx * c + lz * n - head.x, ride.y + seatY - rig.position.y, ride.z - lx * n + lz * c - head.z);
+  shift(ride.x + lx * c + lz * n - head.x, ride.y + 1.17 - head.y, ride.z - lx * n + lz * c - head.z);
 }
 function leaveCar() {
   driving = false; ride.v = ride.steer = ride.gas = ride.side = ride.spin = 0; holding[0] = holding[1] = null;
@@ -4905,6 +4905,7 @@ function special(dt) {
     if (driving) leaveCar();
     else if (!seat && canDrive()) enterCar();
     else if (seat) {
+      camera.getWorldPosition(head); shift(seat[0] - head.x, seat[1] + 0.75 - head.y, seat[2] - head.z);
       const up = seat[1] > 2;
       shift((up ? 0 : seat[0] * 0.7) - head.x, 0, (up ? -15.1 : seat[2]) - head.z);
       floor = shown = up ? 2.2 : 0; rise = 0; seat = null; shift(0, floor - rig.position.y, 0);
@@ -6112,7 +6113,7 @@ renderer.setAnimationLoop(guard(() => {
   const pose = myPose();
   updatePerson(me, pose, dt);
   if (me.ragdoll && me.down > 6) respawn();
-  veil.material.opacity = Math.max(me.ragdoll ? 0.55 : me.hp < 35 ? 0.2 : 0);
+  veil.material.opacity = me.ragdoll ? 0.55 : me.hp < 35 && !driving && !seat && !ride2 ? 0.2 : 0;
   veil.visible = veil.material.opacity > 0;
   const k = 1 - Math.exp(-15 * dt);
   for (const o of others.values()) {
