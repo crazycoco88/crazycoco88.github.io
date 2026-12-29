@@ -369,6 +369,53 @@ function weaponShapes(kind) {
     cyl('steel', 0.0155, 0.128, 0.14, 0);
     path('redShell', [[0.135, 0], [0.165, 0.012], [0.19, -0.006]], [0.012, 0.009, 0.003]);
   }
+  // ---------- fine detail ----------
+  // half-width of each gun's receiver, then: ejection port [f, u], rear sight [f, u], front sight [f, u]
+  const FINE = { Pistol: [0.0147, [0.047, 0.056], [-0.038, 0.069], [0.123, 0.069]], Rifle: [0.0197, [0.06, 0.052], [-0.04, 0.081], [0.386, 0.105]],
+    Shotgun: [0.0212, [0.033, 0.052], null, null], SMG: [0.019, [0.05, 0.05], [-0.045, 0.08], [0.13, 0.08]], Sniper: [0.019, [0.05, 0.05], null, [0.64, 0.062]],
+    Revolver: [0.0125, null, [-0.035, 0.069], [0.19, 0.07]], LMG: [0.022, [0.06, 0.05], [-0.06, 0.088], [0.6, 0.066]], Carbine: [0.022, [0.06, 0.05], [-0.06, 0.088], [0.4, 0.066]] }[kind];
+  if (FINE) {
+    const [w, port, rear, front] = FINE;
+    if (port) { // ejection port with a bolt inside and its hinged cover
+      body('black', [[port[0] - 0.024, port[1], w + 0.0006, 0.007], [port[0] + 0.024, port[1], w + 0.0006, 0.007]], 4, 16);
+      cyl('steel', 0.0035, port[0] - 0.018, port[0] + 0.018, port[1], 0.0035, w - 0.0012);
+      cyl('gunMetal', 0.002, port[0] - 0.024, port[0] + 0.024, port[1] - 0.009, 0.002, w + 0.0005);
+    }
+    if (rear) for (const x of [-0.0055, 0.0055]) { add('gunMetal', [ring(rear[0], rear[1], 0.0022, 0.006, 4, x), ring(rear[0] + 0.008, rear[1], 0.0022, 0.006, 4, x)], 10); cyl('tape', 0.0012, rear[0] - 0.001, rear[0], rear[1] + 0.003, 0.0012, x); }
+    if (front) { path('gunMetal', [[front[0], front[1] - 0.01], [front[0], front[1] + 0.004]], 0.0022, 0.004, 4); cyl('red', 0.0016, front[0] - 0.005, front[0] - 0.003, front[1] + 0.003); }
+    for (const [f, u] of [[0.006, 0.031], [0.041, 0.031]]) pin('steel', f, u, w + 0.0008, 0.0022); // trigger group pins
+    path('steel', [[-0.022, 0.034], [-0.006, 0.031]], w + 0.0014, 0.0022, 4); // safety catch
+    pin('red', -0.028, 0.038, w + 0.0006, 0.0015);
+  }
+  if (['Rifle', 'SMG', 'Sniper', 'LMG', 'Carbine'].includes(kind)) {
+    for (const f of [-0.25, 0.14]) path('steel', [[f - 0.012, 0.012], [f - 0.008, -0.004], [f + 0.008, -0.004], [f + 0.012, 0.012]].map(([a, b]) => [a, f < 0 ? b - 0.044 : b + 0.008]), 0.003); // sling loops
+    path('gunMetal', [[-0.076, 0.066], [-0.064, 0.066]], 0.028, 0.0035, 4); // charging handle
+    const end = { Rifle: 0.56, SMG: 0.28, Sniper: 0.66, LMG: 0.64, Carbine: 0.42 }[kind];
+    for (let k = 0; k < 3; k++) cyl('steel', kind === 'Rifle' ? 0.0148 : 0.0168, end - k * 0.012, end - k * 0.012 + 0.003, kind === 'Rifle' ? 0.05 : 0.048);
+  }
+  if (kind === 'Pistol') for (let k = 0; k < 6; k++) body('black', [[0.084 + k * 0.006, 0.052, 0.0148, 0.008], [0.0862 + k * 0.006, 0.052, 0.0148, 0.008]], 4, 12);
+  if (kind === 'Shotgun') { for (let k = 0; k < 14; k++) cyl('black', 0.0022, 0.16 + k * 0.03, 0.166 + k * 0.03, 0.0752); cyl('steel', 0.0135, 0.585, 0.598, 0.058); }
+  if (kind === 'Revolver') for (let k = 0; k < 9; k++) body('black', [[0.082 + k * 0.012, 0.068, 0.004, 0.0022], [0.088 + k * 0.012, 0.068, 0.004, 0.0022]], 4, 10);
+  if (kind === 'Knife' || kind === 'Machete') { // sharpened edge, saw spine, guard rivets and lanyard
+    const big = kind === 'Machete';
+    path('steel', big ? [[0.07, -0.015], [0.2, -0.021], [0.36, -0.029], [0.47, -0.035]] : [[0.065, -0.017], [0.17, -0.019], [0.215, -0.014], [0.25, -0.001]], 0.0012, 0.0016);
+    if (!big) for (let k = 0; k < 9; k++) path('black', [[0.072 + k * 0.009, 0.018], [0.076 + k * 0.009, 0.0145]], 0.0036, 0.0014);
+    for (const f of [-0.045, 0.02]) pin('brass', f, 0, big ? 0.0162 : 0.0174, 0.0032);
+    path('tape', [[-0.076, 0], [-0.105, -0.012], [-0.118, -0.032], [-0.096, -0.028], [-0.078, -0.006]], 0.0025);
+  }
+  if (kind === 'Katana') {
+    for (let k = 0; k < 6; k++) for (const x of [-0.0172, 0.0172]) add('black', [ring(-0.142 + k * 0.034, 0, 0.001, 0.001, 2, x), ring(-0.13 + k * 0.034, 0, 0.0018, 0.008, 1.2, x), ring(-0.118 + k * 0.034, 0, 0.001, 0.001, 2, x)], 8);
+    cyl('brass', 0.0185, -0.175, -0.158, 0); cyl('brass', 0.0105, 0.078, 0.1, 0.001);
+    path('gunMetal', [[0.11, 0.004], [0.3, 0.012], [0.5, 0.03], [0.66, 0.056]], 0.0039, 0.0016);
+  }
+  if (kind === 'Baseball bat') for (let k = 0; k < 3; k++) cyl('woodDark', 0.0338, 0.45 + k * 0.012, 0.454 + k * 0.012, 0, 0.0342);
+  if (kind === 'Fire axe' || kind === 'Hatchet') {
+    const f = kind === 'Fire axe' ? 0.5 : 0.28;
+    for (const u of [-0.008, 0.016]) pin('steel', f, u, kind === 'Fire axe' ? 0.021 : 0.019, 0.004);
+    cyl('gunMetal', 0.019, f - 0.045, f - 0.032, 0); cyl('black', 0.019, -0.102, -0.088, 0);
+  }
+  if (kind === 'Crowbar') for (let k = 0; k < 9; k++) cyl('tape', 0.0122, -0.06 + k * 0.015, -0.048 + k * 0.015, 0);
+  if (kind === 'Spear') { for (const f of [0.93, -0.45]) cyl('gunMetal', 0.019, f, f + 0.03, 0); for (let k = 0; k < 14; k++) cyl('tape', 0.0172, -0.1 + k * 0.014, -0.089 + k * 0.014, 0); }
   return out;
 }
 
@@ -957,6 +1004,22 @@ for (const x of [-0.6, 0.6]) {
   for (const y of [0.04, 0.15]) mesh(new THREE.TorusGeometry(0.02, 0.006, 8, 24), metal, lever, 0, y).rotation.x = Math.PI / 2;
   for (const d of [-0.062, 0.062]) mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 24), hazard, lever, d, 0.2).rotation.z = Math.PI / 2;
   mesh(new THREE.SphereGeometry(0.011, 12, 8), red, lever, 0, 0.222, 0);
+  for (let k = -3; k <= 3; k++) mesh(new THREE.TorusGeometry(0.0228, 0.0016, 6, 20), black, lever, k * 0.011, 0.2).rotation.y = Math.PI / 2; // knurled grip
+  mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 24), metal, lever).rotation.z = Math.PI / 2; // pivot hub and bolt
+  mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.064, 6), black, lever).rotation.z = Math.PI / 2;
+  box(0.006, 0.09, 0.002, glow[2], 0, 0.1, 0.0145, lever); // white index stripe
+  round(0.018, 0.03, 0.014, red, 0, 0.165, -0.022, 0.005, lever); // reverser trigger
+  // engraved power scale beside the lever, lined up with where the lever crosses it
+  const side = Math.sign(x), marks = new THREE.MeshBasicMaterial({ map: texture('#15171a', (c) => {
+    c.fillStyle = c.strokeStyle = '#e8ecf0'; c.font = 'bold 30px sans-serif'; c.textBaseline = 'middle'; c.lineWidth = 4;
+    ['MAX', '75', '50', '25', 'IDLE'].forEach((label, k) => {
+      const y = 128 + 256 * (0.075 * Math.tan(-0.55 + k * 0.275)) / 0.14;
+      c.fillText(label, 84, y); c.beginPath(); c.moveTo(8, y); c.lineTo(68, y); c.stroke();
+    });
+  }) });
+  mesh(new THREE.PlaneGeometry(0.06, 0.14), marks, scene, x + side * 0.088, 2.838, -16.45).rotation.x = -Math.PI / 2;
+  round(0.07, 0.012, 0.15, metal, x + side * 0.088, 2.83, -16.45, 0.004);
+  for (const z of [-0.19, 0.19]) mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.006, 6), black, scene, x + side * 0.05, 2.838, -16.45 + z);
   bar([[0.018, 0.08, 0.012], [0.04, 0.13, 0.025], [0.032, 0.18, 0.014]], 0.006, black, 12, lever);
   for (const d of [-0.05, 0.05]) {
     round(0.012, 0.07, 0.42, metal, x + d, 2.8, -16.45, 0.005);
@@ -2366,12 +2429,12 @@ function bumpItem(item, obstacles) {
 }
 const breaches = [], fires = [], chunks = [], waves = [];
 const holeData = Array.from({ length: 24 }, () => new THREE.Vector4(0, -99, 0, 0)), planeInv = { value: new THREE.Matrix4() };
-let holeCount = 0, holed = false;
+let holeCount = 0, holeable = false;
 const fireLight = new THREE.PointLight(0xff7a20, 0, 9); planeRoot.add(fireLight);
 const chunkGeo = new THREE.TetrahedronGeometry(0.11).scale(1.3, 0.25, 0.9), shove = new THREE.Vector3();
 const chunkMats = [0x8c959d, 0x3b4046].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide }));
 function makeHoleable() { // every plane surface can be cut by a smooth round hole with a ragged rim
-  holed = true;
+  holeable = true;
   const done = new Set();
   planeRoot.traverse((o) => {
     const m = o.material;
@@ -2414,7 +2477,7 @@ function explode(p, molotov) {
     if (d < 4) { person.stun = 4; person.hit = { point: chest.clone(), dir: away.setY(away.y + 0.6).normalize() }; }
   }
   if (p.z < -24 || p.z > 45 || Math.abs(p.x) > 7) return;
-  if (!holed) makeHoleable();
+  if (!holeable) makeHoleable();
   punch(p, 1.15); // whatever it went off against: floor, door, bulkhead
   const [rad, cy] = profile(p.z), nx = p.x / WIDE, ny = p.y - cy, d = Math.hypot(nx, ny) || 1;
   if (rad - d < 2.4 && rad - d > -1) { // close enough to take out the wall or roof too
@@ -3613,7 +3676,7 @@ $('join').onclick = async () => {
 const keys = {};
 addEventListener('keydown', (e) => { keys[e.code] = true; });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-let floor = 0, shown = 0, rise = 0, sink = 0, gait = 0, jumpWas = false;
+let floor = 0, shown = 0, rise = 0, sink = 0, gait = 0, jumpWas = false, fellFrom = 0;
 const head = new THREE.Vector3(), headQ = new THREE.Quaternion();
 rig.rotation.order = 'ZYX';
 let away = null, seat = null, yWas = false, flip = 0, climbed = false, h = 0, hv = 0, spin = 0;
@@ -3633,7 +3696,7 @@ function boarding() {
     const w = new THREE.Vector3(head.x, floor, head.z).applyMatrix4(placeOf());
     away = new THREE.Matrix4().makeTranslation(-w.x, 0, -w.z);
     turnView(flight.yaw); shift(-head.x, w.y - floor, -head.z);
-    floor = shown = w.y; rise = 0; climbed = true; flip = rig.rotation.z = 0;
+    floor = shown = w.y; climbed = true; flip = rig.rotation.z = 0;
   } else if (flight.speed < 1 && flight.y < 0.1) {
     const p = new THREE.Vector3(head.x, floor, head.z).applyMatrix4(away.clone().invert()).applyMatrix4(placeOf().invert());
     if (Math.abs(p.x) > 5 || p.z < -16 || p.z > 47 || p.y < -0.4 || p.y > 3) return;
@@ -3717,7 +3780,7 @@ function resolve() {
   if (seat || away || me.ragdoll || flip) return;
   camera.getWorldPosition(head);
   const lo = floor + 0.32, hi = head.y + 0.1;
-  if (floor < -1.1 || holed(head.x, floor, head.z)) return;
+  if (floor < -1.1 || rise < -1 || holed(head.x, floor, head.z)) return;
   for (const b of BOXES) pushOut(b, lo, hi);
   const wallAt = Math.sign(head.x) * WIDE * profile(head.z)[0];
   if (holed(wallAt, floor + 0.9, head.z)) return;
@@ -3760,7 +3823,7 @@ function move(dt) {
   camera.getWorldQuaternion(headQ);
   const yaw = new THREE.Euler().setFromQuaternion(headQ, 'YXZ').y;
   const [, , leftLeg, rightLeg] = me.limb, worst = Math.min(leftLeg, rightLeg), crawl = legsGone(me);
-  const airborne = shown > (floorAt(head.x, head.z, floor) ?? floor) + 0.03 || rise > 0;
+  const airborne = shown > (floorAt(head.x, head.z, floor) ?? floor) + 0.03 || rise !== 0;
   if (jump && !jumpWas && !airborne && !crawl && worst >= 40 && !me.ragdoll) rise = 3.5;
   jumpWas = jump;
   const moving = Math.min(1, Math.hypot(mx, mz));
@@ -3782,11 +3845,23 @@ function move(dt) {
   let ground = floorAt(head.x, head.z, floor) ?? floor;
   if (climbed) {
     ray.set(new THREE.Vector3(head.x, floor + 0.5, head.z), DIRS[3]); ray.far = 300;
-    ground = Math.max(-1.5, surfaces(solids())[0]?.point.y ?? -1.5);
+    const toPlane = placeOf().invert();
+    if (away) toPlane.multiply(away.clone().invert());
+    ground = Math.max(-1.5, surfaces(solids()).find((q) => { const p = q.point.clone().applyMatrix4(toPlane); return !holed(p.x, p.y, p.z); })?.point.y ?? -1.5);
     const f = floorAt(head.x, head.z, floor);
     if (!away && rise === 0 && f !== null && Math.abs(f - floor) < 0.1) climbed = false;
   }
+  // once you have dropped past a floor, it can't snap you back up onto it
+  if (rise < 0 && ground > floor + 0.35) ground = -1.5;
   if (rise !== 0 || floor > ground + 0.04) {
+    if (rise === 0) fellFrom = floor;
+    // ease your body clear of the ragged rim as you drop in
+    if (rise <= 0) for (const q of holeData) {
+      const depth = Math.abs(q.y - fellFrom);
+      if (q.w <= 0 || depth >= q.w) continue;
+      const dx = q.x - head.x, dz = q.z - head.z, d = Math.hypot(dx, dz), room = Math.max(0, Math.sqrt(q.w * q.w - depth * depth) - 0.25);
+      if (d > room && d < q.w) { const k = Math.min(d - room, 1.5 * dt) / d; rig.position.x += dx * k; rig.position.z += dz * k; }
+    }
     rise -= 9.8 * dt;
     floor += rise * dt;
     if (floor <= ground && rise <= 0) { floor = ground; rise = 0; }
