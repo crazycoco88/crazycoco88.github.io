@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 11</small>
+  <b>Cargo Chaos VR</b> <small>version 12</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -179,8 +179,8 @@ function weaponShapes(kind) {
   const add = (material, rings, sides) => out.push([material, loft(rings, sides)]);
   const ring = (f, u, w, h, n = 2, x = 0) => ({ c: [x, u, -f], a: [w, 0, 0], b: [0, h, 0], n });
   // a body running forward through [f, u, halfWidth, halfHeight], with softened ends
-  const body = (material, sections, n = 2.15, sides = 32) => {
-    const rings = sections.map(([f, u, w, h]) => ring(f, u, w, h, n));
+  const body = (material, sections, n = 2.15, sides = 48) => {
+    const rings = sections.map(([f, u, w, h]) => ring(f, u, w, h, Math.min(n, 2.4)));
     const [a, b] = [sections[0], sections[sections.length - 1]];
     const bevel = (s, d) => { const k = Math.min(0.004, s[2] * 0.4, s[3] * 0.4); return [ring(s[0], s[1], s[2] - k, s[3] - k, n), ring(s[0] + d * k, s[1], s[2], s[3], n)]; };
     const [a0, a1] = bevel(a, 1), [b0, b1] = bevel(b, -1);
@@ -188,7 +188,7 @@ function weaponShapes(kind) {
   };
   const cyl = (material, r, f0, f1, u, r1 = r, x = 0) => {
     const k = Math.min(0.002, r * 0.3, (f1 - f0) * 0.3);
-    add(material, [ring(f0, u, r - k, r - k, 2, x), ring(f0 + k, u, r, r, 2, x), ring(f1 - k, u, r1, r1, 2, x), ring(f1, u, r1 - k, r1 - k, 2, x)], 28);
+    add(material, [ring(f0, u, r - k, r - k, 2, x), ring(f0 + k, u, r, r, 2, x), ring(f1 - k, u, r1, r1, 2, x), ring(f1, u, r1 - k, r1 - k, 2, x)], 44);
   };
   // round bar through points [f, u]
   const path = (material, points, w, d = w, n = 2, sides = 20) => add(material, points.map(([f, u], i) => {
@@ -296,6 +296,37 @@ function weaponShapes(kind) {
     for (let k = 0; k < 12; k++) cyl('tape', 0.01535, -0.07 + k * 0.014, -0.0575 + k * 0.014, 0);
     cyl('woodDark', 0.0338, 0.6, 0.606, 0);
   }
+  if (kind === 'SMG' || kind === 'Sniper') {
+    const long = kind === 'Sniper', tip = long ? 0.68 : 0.3;
+    body('gunMetal', [[-0.07, 0.045, 0.018, 0.024], [0.14, 0.046, 0.019, 0.026], [0.17, 0.045, 0.015, 0.018]]);
+    cyl(long ? 'tan' : 'polymer', 0.022, 0.16, long ? 0.38 : 0.24, 0.044);
+    cyl('steel', 0.009, 0.2, tip, 0.048); cyl('black', 0.015, tip - 0.06, tip, 0.048);
+    for (let k = 0; k < 8; k++) cyl('black', 0.0232, 0.17 + k * 0.009, 0.173 + k * 0.009, 0.044);
+    for (let k = 0; k < 10; k++) body('gunMetal', [[-0.05 + k * 0.018, 0.073, 0.009, 0.004], [-0.04 + k * 0.018, 0.073, 0.009, 0.004]]);
+    path('black', [[0.08, 0.025], [0.09, long ? -0.04 : -0.1], [0.1, long ? -0.06 : -0.15]], 0.011, 0.02);
+    cyl('gunMetal', 0.015, -0.2, -0.06, 0.048);
+    body('polymer', [[-0.29, 0.015, 0.019, 0.055], [-0.19, 0.04, 0.019, 0.03], [-0.14, 0.047, 0.018, 0.022]]);
+    if (long) { cyl('black', 0.02, -0.04, 0.17, 0.108); cyl('black', 0.029, 0.15, 0.22, 0.108); cyl('steel', 0.008, 0.04, 0.07, 0.132); for (const f of [0, 0.1]) path('gunMetal', [[f, 0.07], [f, 0.095]], 0.006); }
+    else path('black', [[-0.02, 0.07], [0, 0.1], [0.08, 0.1], [0.1, 0.07]], 0.006);
+    for (const f of [-0.03, 0.06, 0.12]) pin('steel', f, 0.038, 0.0195, 0.004);
+    grip('polymer'); guard(0.022, 0.016);
+  } else if (kind === 'Revolver') {
+    body('steel', [[-0.045, 0.045, 0.012, 0.02], [0.08, 0.05, 0.012, 0.022]]);
+    cyl('steel', 0.024, -0.005, 0.058, 0.043);
+    for (const x of [-0.019, 0.019]) cyl('black', 0.006, 0, 0.052, 0.055, 0.006, x);
+    cyl('steel', 0.011, 0.07, 0.2, 0.055); cyl('black', 0.006, 0.195, 0.201, 0.055); cyl('steel', 0.006, 0.07, 0.18, 0.036);
+    path('gunMetal', [[-0.045, 0.06], [-0.066, 0.08]], 0.005);
+    grip('wood'); guard(0.022, 0.016);
+  } else if (kind === 'Katana') {
+    path('steel', [[0.08, 0], [0.3, 0.008], [0.5, 0.025], [0.68, 0.055], [0.74, 0.072]], 0.0035, [0.017, 0.016, 0.014, 0.011, 0.001]);
+    cyl('brass', 0.033, 0.068, 0.078, 0); cyl('black', 0.0165, -0.16, 0.068, 0);
+    for (let k = 0; k < 13; k++) cyl('tan', 0.0174, -0.15 + k * 0.016, -0.143 + k * 0.016, 0);
+  } else if (kind === 'Fire axe') {
+    path('wood', [[-0.1, 0], [0.2, 0], [0.55, 0]], 0.016, 0.019);
+    path('redShell', [[0.5, -0.05], [0.5, 0.02], [0.5, 0.1], [0.5, 0.135]], [0.008, 0.02, 0.008, 0.002], [0.02, 0.035, 0.05, 0.07]);
+    path('steel', [[0.5, 0.115], [0.5, 0.14]], 0.005, [0.06, 0.075]);
+    for (let k = 0; k < 8; k++) cyl('tape', 0.0185, -0.08 + k * 0.016, -0.067 + k * 0.016, 0);
+  }
   return out;
 }
 
@@ -364,7 +395,7 @@ function makeGrips() {
   const grips = {};
   const wrap = (shape) => FINGERS.map((f) => wrapFinger(f, shape));
   // [name, how far forward the other hand holds, height there, radius there]
-  for (const [name, f, u, r] of [['Pistol'], ['Rifle', 0.27, 0.044, 0.0245], ['Shotgun', 0.295, 0.028, 0.0292]]) {
+  for (const [name, f, u, r] of [['Pistol'], ['Revolver'], ['SMG', 0.19, 0.044, 0.022], ['Sniper', 0.28, 0.044, 0.022], ['Rifle', 0.27, 0.044, 0.0245], ['Shotgun', 0.295, 0.028, 0.0292]]) {
     const at = [-0.0272, 0.04, -0.05], shape = gripShape(at);
     const fingers = wrap(shape);
     fingers[0] = reachTrigger(FINGERS[0], at, shape);
@@ -381,7 +412,7 @@ function makeGrips() {
       g.leftThumb = [[-0.3, 0.55, -0.78], [-0.2, 0.15, -0.97]];
     }
   }
-  for (const [name, r, middle] of [['Knife', 0.0168, -0.01], ['Machete', 0.015, -0.01], ['Baseball bat', 0.0153, 0.01]]) {
+  for (const [name, r, middle] of [['Knife', 0.0168, -0.01], ['Machete', 0.015, -0.01], ['Baseball bat', 0.0153, 0.01], ['Katana', 0.0165, -0.03], ['Fire axe', 0.017, 0]]) {
     const centre = [-(r + 0.0122), 0, -0.045];
     const at = plus(centre, BLADE, -middle);
     const fingers = wrap(rodShape(centre, BLADE, r));
@@ -714,10 +745,6 @@ const panes = windows.map((w) => {
 
 // does the path from a to b pass through the hull? (worked out directly, so it costs almost nothing)
 function shellCross(a, b) {
-  if (JET) { // bullets stop on the model's own walls
-    const d = b.clone().sub(a), far = d.length(), h = far > 0 && cast(a, d.normalize(), far);
-    return h ? { point: a.clone().addScaledVector(d, h.d), normal: d.clone().negate(), pane: -1 } : null;
-  }
   const side = (p) => { const [r, cy] = profile(p.z); return Math.hypot(p.x / WIDE, p.y - cy) - r; };
   const steps = Math.ceil(a.distanceTo(b) / 0.8) || 1;
   let previous = a.clone(), was = side(a);
@@ -906,6 +933,7 @@ rearWall.visible = false;
 // ----- outside: wings, engines, tail and wheels -----
 rearWall.scale.x = WIDE;
 // ----- side exits with slides, and push buttons -----
+const trimBox = new THREE.MeshStandardMaterial({ color: 0x55604f, roughness: 0.6, metalness: 0.5 });
 const red = new THREE.MeshStandardMaterial({ color: 0xd8201a, emissive: 0x500000 });
 const buttons = [];
 function button(x, y, z, press, axis, r = 0.09, off = red, label = '') {
@@ -961,6 +989,31 @@ for (const s of [-1, 1]) bar([-15, -5, 5, 15, 25, 35, 42].map((z) => onHull(s > 
 const strip = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d8, emissiveIntensity: 1.2 });
 for (let z = -10; z < 41; z += 3) for (const x of [-1.6, 1.6]) box(0.16, 0.04, 1.8, strip, x, 5.02, z);
 for (const s of [-1, 1]) bar([[s * 2.1, 2, -21], [s * 2.5, 2, -21.3], [s * 2.5, 2, -22]], 0.04, metal, 8);
+paint.color.set(0x8c959d); paint.roughness = 0.55; paint.metalness = 0.35;
+const oval = (z, out) => { const [rad, cy] = profile(z); return { c: [0, cy, z], a: [(rad + out) * WIDE, 0, 0], b: [0, rad + out, 0] }; };
+smooth(black, [-24.05, -23.7, -23.3, -22.7].map((z) => oval(z, 0.13)), 48);
+for (let z = -11.25; z < 41; z += 1.5) if (Math.abs(z - 26) > 1) for (const [a, b] of [[20, 160], [-26, -18], [198, 206]])
+  bar(Array.from({ length: 9 }, (_, i) => onHull(a + (b - a) * i / 8, z, -0.09)), 0.04, metal, 16);
+const hose = [0x2b6a3a, 0xc9a227, 0x2a5fa8, 0x111111].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4 }));
+for (const s of [-1, 1]) {
+  const wall = (deg, z, out) => onHull(s > 0 ? deg : 180 - deg, z, -out);
+  [[34, 0.07], [39, 0.04], [57, 0.1], [-22, 0.05]].forEach(([deg, r], i) => bar(Array.from({ length: 27 }, (_, k) => wall(deg, -11 + k * 2, 0.16)), r, i === 2 ? metal : hose[i], 80));
+  hose.forEach((m, i) => bar(Array.from({ length: 53 }, (_, k) => wall(22 + i * 1.6, -11 + k, 0.14 + (k % 2) * 0.07)), 0.016, m, 160));
+  for (let z = -9; z < 40; z += 6) {
+    const p = wall(27, z, 0.2), q = wall(27, z + 3, 0.2);
+    round(0.16, 0.34, 0.5, trimBox, ...p, 0.05);
+    for (const k of [-0.14, 0, 0.14]) bar([[p[0], p[1] + 0.16, z + k], wall(36, z + k, 0.16), wall(52, z + k * 2, 0.18)], 0.012, black, 12);
+    bar([[q[0], q[1], q[2] - 0.3], [q[0] - s * 0.14, q[1], q[2] - 0.24], [q[0] - s * 0.14, q[1], q[2] + 0.24], [q[0], q[1], q[2] + 0.3]], 0.025, hazard, 24);
+    mesh(new THREE.CapsuleGeometry(0.11, 0.38, 6, 20), z % 12 ? red : hose[0], scene, ...wall(12, z + 1.5, 0.22));
+    mesh(new THREE.TorusGeometry(0.09, 0.015, 8, 20), metal, scene, ...wall(30, z + 1.5, 0.2)).rotation.y = Math.PI / 2;
+  }
+}
+for (const x of [-1, -0.8, 0.8, 1]) bar(Array.from({ length: 27 }, (_, k) => [x, 4.98 - (k % 2) * 0.07, -11 + k * 2]), 0.035, hose[Math.abs(x) === 1 ? 3 : 1], 110);
+{ // rounded belly, curved side rails and grip ribs; the top stays flat
+  smooth(paint, [0, 1.5, 3, 4.5, 6].map((z) => ({ c: [0, -0.45 - z / 4, z], a: [4.2, 0, 0], b: [0, 0.3, 0] })), 48, rampPivot);
+  for (const x of [-4.2, 4.2]) bar([[x, 0, 0], [x, -0.75, 3], [x, -1.45, 5.8], [x * 0.9, -1.5, 6.1]], 0.13, metal, 32, rampPivot);
+  for (let z = 0.4; z < 6; z += 0.5) bar([[-4, -z / 4 + 0.01, z], [4, -z / 4 + 0.01, z]], 0.018, metal, 4, rampPivot);
+}
 async function loadJet() {
   try {
     const ktx = new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/basis/').detectSupport(renderer);
@@ -978,7 +1031,7 @@ function fitJet() {
   JET.updateMatrixWorld(true);
   JET.traverse((o) => {
     const name = `${o.parent?.name} ${o.name}`;
-    if (!o.isMesh || /interior|flight_deck|window_frames|ramp/.test(name)) return;
+    if (!o.isMesh || /fuselage|interior|flight_deck|window_frames|ramp/.test(name)) return;
     const { position, normal, uv } = o.geometry.attributes, index = o.geometry.index;
     const turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), spins = /propeller/.test(name);
     const verts = Array.from({ length: index ? index.count : position.count }, (_, i) => {
@@ -1007,25 +1060,9 @@ function fitJet() {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(list.flatMap((v) => v.t), 2));
       let parent = home;
       if (spins) { parent = new THREE.Group(); parent.position.copy(at); wingOn(at.x).add(parent); props.push(parent); }
-      mesh(g, /fuselage/.test(name) ? cutSkin(o.material) : o.material, parent).castShadow = true;
+      mesh(g, o.material, parent).castShadow = true;
     }
   });
-}
-function cutSkin(source) {
-  const m = source.clone(), n = (v) => v.toFixed(3);
-  m.side = THREE.FrontSide;
-  const cuts = windows.map((w) => {
-    const [rad, cy] = profile((w.z[0] + w.z[1]) / 2), h = rad * Math.sin(16 * Math.PI / 180);
-    return w.side ? `(p.z > ${n(w.z[0])} && p.z < ${n(w.z[1])} && abs(p.y - ${n(cy)}) < ${n(h)})`
-      : `(p.z > ${n(w.z[0])} && p.z < ${n(w.z[1])} && p.y > ${n(cy + 0.1)})`;
-  });
-  cuts.push('(abs(p.z - 26.0) < 0.6 && p.y > -0.1 && p.y < 2.3)', '(p.z > 42.0 && p.z < 47.0 && p.y < 2.7)');
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying vec3 p;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\np = position;');
-    sh.fragmentShader = 'varying vec3 p;\n' + sh.fragmentShader.replace('void main() {', `void main() {\nif (${[...new Set(cuts)].join(' || ')}) discard;`);
-  };
-  m.customProgramCacheKey = () => 'cutSkin';
-  return m;
 }
 const wings = [];
 const exteriorStart = scene.children.length;
@@ -1057,8 +1094,7 @@ for (const s of [-1, 1]) {
 }
 smooth(paint, [[4.2, 3.4, 46.6], [7.4, 2.4, 48.6], [10.2, 1.3, 50.2]].map(([y, chord, z]) => ({ c: [0, y, z], a: [0, 0, chord / 1.4], b: [0.22 * chord / 3.4, 0, 0], n: 1.6 })), 28);
 if (JET) {
-  for (const o of scene.children.slice(planeStart)) if (o.isMesh && (o.material === paint || scene.children.indexOf(o) >= exteriorStart)) o.userData.old = true;
-  for (const o of [...scene.children]) if (o.userData.old && !world.includes(o) && !exits.some((e) => e.g === o)) scene.remove(o);
+  for (const o of scene.children.slice(exteriorStart)) if (o.isMesh) scene.remove(o);
   fitJet();
 }
 
@@ -1096,125 +1132,8 @@ for (const o of scene.children.slice(planeStart)) if (o.material === paint) o.ca
 planeRoot.add(...scene.children.slice(planeStart), ...scene.children.filter((o) => o.isPointLight));
 scene.add(planeRoot);
 
-// ---------- The model is the whole plane, inside and out, and its triangles are the hitboxes ----------
-const K = 2, DZ = 3, HINGE = DZ + 12.8, DOOR = 13.6, CELLS = new Map();
-let deck = 2.2, rampNode = null, rampRest = null, wallX = 3.9;
-const doorway = (p) => Math.abs(p.x) > 2 && p.y > 0.03 && p.y < 2.4 && Math.abs(p.z - DOOR) < 0.7;
-const cellsAt = (x, z) => CELLS.get(`${Math.floor(x)},${Math.floor(z)}`) || [];
-const probe = new THREE.Ray(), rayHit = new THREE.Vector3();
-function cast(from, dir, far) { // nearest model triangle along a short ray
-  probe.set(from, dir);
-  let best = null;
-  const end = from.clone().addScaledVector(dir, far);
-  for (let x = Math.floor(Math.min(from.x, end.x)); x <= Math.floor(Math.max(from.x, end.x)); x++)
-    for (let z = Math.floor(Math.min(from.z, end.z)); z <= Math.floor(Math.max(from.z, end.z)); z++)
-      for (const t of CELLS.get(`${x},${z}`) || []) {
-        if (!probe.intersectTriangle(t.a, t.b, t.c, false, rayHit)) continue;
-        const d = rayHit.distanceTo(from);
-        if (d <= far && (!best || d < best.d) && !(doorway(rayHit) && exits[rayHit.x > 0 ? 1 : 0].open)) best = { d, y: rayHit.y, x: rayHit.x, up: Math.abs(t.n.y) };
-      }
-  return best;
-}
-const DOWN = new THREE.Vector3(0, -1, 0);
-function surfaceUnder(x, z, from) {
-  const o = new THREE.Vector3(x, from, z);
-  for (let i = 0; i < 6; i++) {
-    const h = cast(o, DOWN, o.y + 2);
-    if (!h) return null;
-    if (h.up > 0.5) return h.y;
-    o.y = h.y - 0.02;
-  }
-  return null;
-}
-function jetFloor(x, z, feet) {
-  if (z >= HINGE && z < HINGE + 12.4 && Math.abs(x) < 2.8) {
-    if (closed > 0.5) return feet < -0.5 ? -1.5 : null;
-    return -1.5 * (z - HINGE) / 12.4;
-  }
-  if (z > -14 && z < -10.5 && Math.abs(x) < 0.8 && deck > 0.3 && feet > -0.3) return Math.min(deck, deck * (-10.5 - z) / 3.5); // steps to the flight deck
-  const y = surfaceUnder(x, z, feet + 0.6);
-  if (y !== null && y > -1.45) return y;
-  return flying() ? null : -1.5;
-}
-function jetPush(feet) {
-  for (const h of [0.45, 1.2]) for (let i = 0; i < 8; i++) {
-    camera.getWorldPosition(head);
-    const dir = new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4));
-    const from = new THREE.Vector3(head.x, Math.min(head.y, feet + h), head.z), hit = cast(from, dir, BODY);
-    if (hit && hit.up < 0.6) shift(-dir.x * (BODY - hit.d), 0, -dir.z * (BODY - hit.d));
-  }
-}
-if (JET) {
-  // clear out the old plane
-  for (const o of [...planeRoot.children]) if (!o.isLight && !props.includes(o) && !yokes.includes(o) && !levers.includes(o) && !exits.some((e) => e.g === o)) planeRoot.remove(o);
-  world.length = panes.length = windows.length = buttons.length = seats.length = props.length = 0;
-  for (const w of wings) w.g.clear();
-
-  const model = JET;
-  model.rotation.y = Math.PI;
-  model.scale.setScalar(K);
-  model.position.set(0, -0.75 * K, DZ);
-  planeRoot.add(model);
-  planeRoot.updateMatrixWorld(true);
-  model.traverse((o) => {
-    if (/^propeller_[LR]_(inner|outer)$/.test(o.name)) props.push(o);
-    if (o.name === 'ramp') { rampNode = o; rampRest = o.quaternion.clone(); }
-    if (!o.isMesh) return;
-    const name = `${o.parent?.name} ${o.name}`;
-    o.material = o.material.clone();
-    if (/fuselage|interior/.test(name)) { // cut the two side doorways
-      o.material.onBeforeCompile = (sh) => {
-        sh.vertexShader = 'varying vec3 wp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nwp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'varying vec3 wp;\n' + sh.fragmentShader.replace('void main() {', `void main() {\nif (abs(wp.x) > 2.0 && wp.y > 0.03 && wp.y < 2.4 && abs(wp.z - ${DOOR.toFixed(1)}) < 0.7) discard;`);
-      };
-      o.material.customProgramCacheKey = () => 'doorway';
-      o.material.side = THREE.DoubleSide;
-    }
-    if (/ramp|propeller/.test(name)) return;
-    const pos = o.geometry.attributes.position, index = o.geometry.index;
-    const point = (i) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld);
-    for (let i = 0, n = index ? index.count : pos.count; i < n; i += 3) {
-      const t = new THREE.Triangle(point(i), point(i + 1), point(i + 2));
-      t.n = t.getNormal(new THREE.Vector3());
-      const xs = [t.a.x, t.b.x, t.c.x], zs = [t.a.z, t.b.z, t.c.z];
-      for (let x = Math.floor(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++)
-        for (let z = Math.floor(Math.min(...zs)); z <= Math.floor(Math.max(...zs)); z++) {
-          const key = `${x},${z}`;
-          if (!CELLS.has(key)) CELLS.set(key, []);
-          CELLS.get(key).push(t);
-        }
-    }
-  });
-  deck = surfaceUnder(0.5, -15, 4) ?? 2.6;
-  wallX = cast(new THREE.Vector3(0, 1.2, DOOR - 1.2), new THREE.Vector3(1, 0, 0), 6)?.x ?? 3.9;
-
-  for (const e of exits) { // sliding doors that follow the curve of the new wall
-    e.g.clear();
-    planeRoot.add(e.g);
-    const xs = [0.05, 0.85, 1.65, 2.4].map((y) => [y, (cast(new THREE.Vector3(0, Math.max(y, 0.3), DOOR - 0.8), new THREE.Vector3(e.s, 0, 0), 6)?.x ?? e.s * wallX) + e.s * 0.04]);
-    for (let i = 0; i < 3; i++) {
-      const [y0, x0] = xs[i], [y1, x1] = xs[i + 1];
-      const p = round(0.08, Math.hypot(x1 - x0, y1 - y0) + 0.03, 1.42, metal, (x0 + x1) / 2, (y0 + y1) / 2, DOOR, 0.03, e.g);
-      p.rotation.z = -Math.atan((x1 - x0) / (y1 - y0));
-    }
-    round(0.14, 0.5, 0.4, black, xs[2][1], 1.62, DOOR, 0.06, e.g);
-    round(0.16, 0.4, 0.3, glass, xs[2][1], 1.62, DOOR, 0.07, e.g);
-    round(0.18, 0.08, 0.34, black, xs[1][1], 1.1, DOOR - 0.45, 0.03, e.g);
-  }
-  const before = scene.children.length;
-  button(wallX - 0.12, 1.25, HINGE - 0.9, () => { doorOpen = !doorOpen; sendDoors(); }, [-1, 0, 0], 0.09, red, 'BAY DOOR');
-  for (const e of exits) button(e.s * (wallX - 0.12), 1.25, DOOR - 1.1, () => { e.open = !e.open; sendDoors(); }, [-e.s, 0, 0], 0.09, red, 'EXIT');
-  planeRoot.add(...scene.children.slice(before));
-  cabOpen = true;
-  for (const y of yokes) y.position.y = deck + 0.8;
-  for (const l of levers) { l.position.y += deck - 2.2; l.position.z -= 1.25; }
-  for (const x of [-1, 1]) { seats.push([x, deck + 0.55, -17]); round(0.6, 0.1, 0.6, leather, x, deck + 0.5, -17, 0.04, planeRoot); round(0.6, 0.8, 0.12, leather, x, deck + 0.95, -16.68, 0.05, planeRoot); }
-  for (const x of [-1, 1]) for (const z of [-4, 0, 4]) { seats.push([x * (wallX - 0.5), 0.49, z]); round(0.5, 0.1, 0.6, webbing, x * (wallX - 0.5), 0.46, z, 0.04, planeRoot); round(0.08, 0.6, 0.6, webbing, x * (wallX - 0.24), 0.82, z, 0.03, planeRoot); }
-}
-
 // ---------- Where you can stand (feet = how high you are now, so you can jump onto things) ----------
 function floorAt(x, z, feet = 0) {
-  if (JET) return jetFloor(x, z, feet);
   const ax = Math.abs(x);
   if (flying() && (z >= 48 || ax >= 6.1 || z <= -25)) return null;
   if (feet > 1.5 && z > -12.25 && z < -11.75 && (!cabOpen || x < -2.2 || x > -0.8)) return null;
@@ -1305,6 +1224,19 @@ function buildTile() {
   block(roofs, 0x45464a);
   many(new THREE.IcosahedronGeometry(3, 1), new THREE.MeshStandardMaterial({ color: 0x3f7a38, roughness: 0.95, flatShading: true }), trees,
     (d, [x, z, s]) => { d.position.set(x, GROUND + 3 * s, z); d.scale.set(s, s * 1.2, s); });
+  const all = [...lots.values()].flat(), ledges = [], doors = [], curbs = [], poles = [], lamps = [];
+  for (const b of all) {
+    for (let y = 4; y < b.h - 2; y += b.h > 90 ? 14 : 7) ledges.push([b.x, y, b.z, b.r * 2 + 0.9, 0.35, b.r * 2 + 0.9]);
+    doors.push([b.x, 1.6, b.z + b.r + 0.1, 3, 3.2, 0.3]); ledges.push([b.x, 3.5, b.z + b.r + 0.8, 5, 0.25, 1.8]);
+  }
+  for (let i = 0; i < 15; i++) for (let j = 0; j < 15; j++) {
+    const x = -560 + i * CELL, z = -560 + j * CELL;
+    if (i === 7) continue;
+    for (const k of [-33, 33]) { curbs.push([x + k, 0.12, z, 2.4, 0.24, 68], [x, 0.12, z + k, 63, 0.24, 2.4]); poles.push([x + k, 3, z + k, 0.3, 6, 0.3]); lamps.push([x + k, 6.2, z + k, 1.2, 0.4, 1.2]); }
+  }
+  for (let z = -600; z < 600; z += 12) { for (const x of [-27, 27]) lamps.push([x, 0.25, z, 0.5, 0.5, 0.5]); curbs.push([0, 0.02, z, 1, 0.04, 6]); }
+  block(ledges, 0xb8b0a4); block(doors, 0x2a2422); block(curbs, 0xb9b6ae); block(poles, 0x3a3d42);
+  many(new THREE.SphereGeometry(0.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd58a }), lamps, (d, [x, y, z, w, h]) => { d.position.set(x, GROUND + y, z); d.scale.set(w, h, w); });
   const colours = [0xd23c32, 0x2f62c4, 0xe8e8e4, 0x26282c, 0xe0b428].map((c) => new THREE.Color(c));
   for (let n = 0; n < 60; n++) {
     const alongX = n % 2, d = rnd() < 0.5 ? 1 : -1, line = -600 + 80 * Math.floor(rnd() * 15), at = -600 + rnd() * 1200;
@@ -1318,6 +1250,10 @@ function buildTile() {
   const axles = [-1, 1].flatMap((i) => [-1.45, 1.45].map((z) => [i, z]));
   const tyres = axles.map(([i, z]) => new THREE.CylinderGeometry(0.4, 0.4, 0.28, 12).rotateZ(Math.PI / 2).translate(i * 0.9, -0.34, z));
   const hubs = axles.map(([i, z]) => new THREE.CylinderGeometry(0.22, 0.22, 0.3, 10).rotateZ(Math.PI / 2).translate(i * 0.92, -0.34, z));
+  for (const [color, z] of [[0xfff2c0, 2.27], [0xff2018, -2.27]]) {
+    many(mergeGeometries([-0.55, 0.55].map((x) => new THREE.SphereGeometry(0.14, 10, 6).translate(x, 0, z))), new THREE.MeshBasicMaterial({ color }), cars, () => {});
+    traffic.push({ m: tile.children.at(-1), cars });
+  }
   const blob = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2).scale(1.5, 1, 2.8).translate(0, -0.77, 0);
   for (const [geo, color, metalness, paintIt] of [[mergeGeometries([lower, roof]), 0xffffff, 0.55, true], [mergeGeometries([glass, ...tyres]), 0x11161c, 0.3], [mergeGeometries(hubs), 0xc8ccd0, 0.9], [blob, 0, 0]]) {
     const look = color ? new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness }) : new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false });
@@ -2050,7 +1986,12 @@ const WEAPONS = [
   { name: 'Shotgun', gun: true, dmg: 11, mag: 6, rate: 0.8, reload: 2.2, pellets: 8, spread: 0.06, length: 0.65 },
   { name: 'Knife', dmg: 30, length: 0.27 },
   { name: 'Machete', dmg: 45, length: 0.55 },
-  { name: 'Baseball bat', dmg: 30, length: 0.7, blunt: true }
+  { name: 'Baseball bat', dmg: 30, length: 0.7, blunt: true },
+  { name: 'SMG', gun: true, auto: true, dmg: 12, mag: 40, rate: 0.065, reload: 1.5, pellets: 1, spread: 0.03, length: 0.45 },
+  { name: 'Sniper', gun: true, dmg: 75, mag: 5, rate: 1.3, reload: 2.6, pellets: 1, spread: 0.001, length: 0.95 },
+  { name: 'Revolver', gun: true, dmg: 45, mag: 6, rate: 0.45, reload: 2, pellets: 1, spread: 0.006, length: 0.26 },
+  { name: 'Katana', dmg: 55, length: 0.75 },
+  { name: 'Fire axe', dmg: 60, length: 0.62 }
 ];
 const std = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const steel = std(0xb9c0c8, 0.22, 0.95), gunMetal = std(0x1d1f22, 0.34, 0.85), polymer = std(0x17181a, 0.72, 0.1),
@@ -2095,7 +2036,7 @@ function makeWeapon(i) {
   return g;
 }
 // where the bullet comes out: [forward, up]
-const MUZZLE = { Pistol: [0.145, 0.046], Rifle: [0.58, 0.05], Shotgun: [0.61, 0.058] };
+const MUZZLE = { Pistol: [0.145, 0.046], Rifle: [0.58, 0.05], Shotgun: [0.61, 0.058], SMG: [0.3, 0.048], Sniper: [0.68, 0.048], Revolver: [0.201, 0.055] };
 
 const GRIPS = makeGrips();
 function holdWeapon(i) {
@@ -2909,9 +2850,9 @@ function drawMenu() {
   g.font = 'bold 30px sans-serif';
   WEAPONS.forEach((w, i) => {
     g.fillStyle = i === hover ? '#2f6fd0' : i === equipped ? '#274a33' : '#202a38';
-    g.fillRect(8, i * 64 + 4, 368, 56);
+    g.fillRect(8, i * 37 + 2, 368, 34);
     g.fillStyle = '#fff';
-    g.fillText(w.name, 24, i * 64 + 42);
+    g.fillText(w.name, 24, i * 37 + 28);
   });
   menu.tex.needsUpdate = true;
 }
@@ -3079,7 +3020,7 @@ function updateBullets(dt) {
   }
 }
 function fire(w, from, dir) {
-  const kind = w.name.toLowerCase(), dirs = [];
+  const kind = { SMG: 'pistol', Revolver: 'pistol', Sniper: 'rifle' }[w.name] || w.name.toLowerCase(), dirs = [];
   // hurt arms shoot and control worse
   const left = me.limb[0] / 100, right = me.limb[1] / 100;
   const spread = w.spread * (1 + (1 - right) * 2);
@@ -3209,7 +3150,7 @@ function combat(dt) {
     aim?.getWorldQuaternion(q);
     menu.m.updateMatrixWorld();
     const onMenu = aim && new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1).applyQuaternion(q)).intersectObject(menu.m)[0];
-    hover = onMenu ? Math.min(WEAPONS.length - 1, Math.floor((1 - onMenu.uv.y) * 7)) : -1;
+    hover = onMenu ? Math.min(WEAPONS.length - 1, Math.floor((1 - onMenu.uv.y) * 448 / 37)) : -1;
     drawMenu();
     if (pressed && hover >= 0) { equip(hover); menu.m.visible = false; sound('click'); }
     return;
@@ -3512,7 +3453,6 @@ function resolve() {
   if (seat || away || me.ragdoll || flip) return;
   camera.getWorldPosition(head);
   const lo = floor + 0.32, hi = head.y + 0.1;
-  if (JET) return jetPush(lo - 0.32);
   for (const b of BOXES) pushOut(b, lo, hi);
   if (!cabOpen) pushOut(doorBox, lo, hi);
   const [rad, cy] = profile(head.z), gate = (head.z > 41.5 && closed < 0.5) || (Math.abs(head.z - 26) < 0.5 && exits.some((e) => e.open && e.s * head.x > 0));
@@ -3566,7 +3506,7 @@ function move(dt) {
   for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
     camera.getWorldPosition(head);
     const next = climbed ? floor : floorAt(head.x + dx, head.z + dz, floor);
-    if (next !== null && next - floor < 0.3 && floor - next < (airborne ? 1.7 : 0.75)) {
+    if (next !== null && next - floor < 0.3 && floor - next < (airborne || Math.abs(head.z - 26) < 0.6 ? 1.7 : 0.75)) {
       rig.position.x += dx; rig.position.z += dz;
       rig.updateMatrixWorld(true);
     }
@@ -3834,11 +3774,32 @@ function engineSound() {
 
 // ---------- Every frame ----------
 let gale = null;
+const airMat = new THREE.MeshBasicMaterial({ color: 0xeef6ff, transparent: true, opacity: 0.6, depthWrite: false }), air = [];
+function gusts(holes, force, dt) {
+  if (!air.length) for (let i = 0; i < 160; i++) { const m = mesh(streakGeo, airMat, planeRoot); m.visible = false; air.push({ m, life: 0, v: new THREE.Vector3() }); }
+  let spawn = force > 0.05 ? 6 : 0;
+  for (const a of air) {
+    if ((a.life -= dt) <= 0) {
+      a.m.visible = spawn > 0;
+      if (spawn <= 0) continue;
+      spawn--;
+      const [x, z, , y] = holes[Math.floor(Math.random() * holes.length)], inward = -Math.sign(x);
+      a.m.position.set(x * 0.97, y + Math.random() - 0.5, z + Math.random() - 0.5);
+      a.v.set(inward * (3 + Math.random() * 5), Math.random() - 0.5, inward ? 3 + Math.random() * 5 : -10).multiplyScalar(0.5 + force);
+      a.life = 0.3 + Math.random() * 0.5;
+    }
+    a.v.z += 9 * force * dt;
+    a.m.position.addScaledVector(a.v, dt);
+    a.m.lookAt(a.m.getWorldPosition(new THREE.Vector3()).add(a.v.clone().transformDirection(planeRoot.matrixWorld)));
+    a.m.scale.set(4, 4, 0.5 + force);
+  }
+}
 function blow(dt) {
   const holes = panes.filter((p) => p.hp <= 0).map((p) => [p.middle.x, p.middle.z, 1.5, p.middle.y]);
-  for (const e of exits) if (e.open) holes.push(JET ? [e.s * wallX, DOOR, 4.5, 1.2] : [e.s * 5.6, 26, 4.5, 1.2]);
+  for (const e of exits) if (e.open) holes.push([e.s * 5.6, 26, 4.5, 1.2]);
   if (closed < 0.5) holes.push([0, 47, 4.5, 1]);
   const force = flying() && holes.length ? Math.min(1, flight.speed / 60) : 0;
+  gusts(holes, away ? 0 : force, dt);
   if (audio && !gale) {
     const src = audio.createBufferSource(), band = audio.createBiquadFilter(), loud = audio.createGain(), tone = audio.createOscillator(), soft = audio.createGain();
     src.buffer = noiseBuffer; src.loop = true; band.type = 'bandpass'; band.frequency.value = 600; loud.gain.value = soft.gain.value = 0;
@@ -3922,7 +3883,6 @@ function updateFlight(dt) {
   closed = ease(closed, doorOpen ? 0 : 1, 2, dt);
   for (const e of exits) { e.t = ease(e.t ?? 0, e.open ? 1 : 0, 5, dt); e.g.position.set(e.s * 0.28 * Math.min(1, e.t * 3), 0, 1.35 * e.t); }
   cabDoor.position.x = ease(cabDoor.position.x, cabOpen ? 1.4 : 0, 5, dt);
-  if (rampNode) rampNode.quaternion.copy(rampRest).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.52 * (1 - closed)));
   for (const b of buttons) {
     const c = b.g.getWorldPosition(new THREE.Vector3()), on = rawHands.some((h) => h.p.distanceTo(c) < b.reach);
     if (on && !b.was) {
@@ -3954,7 +3914,7 @@ function updateFlight(dt) {
   if (moving) leaveOutside();
   const spin = 2 + flight.throttle * 34 + flight.speed * 0.15;
   for (const p of props) p.rotation.z += spin * dt;
-  for (const y of yokes) { y.rotation.z = -flight.ix * 0.6; y.position.z = (JET ? -17.75 : -16.5) + flight.iy * 0.09; }
+  for (const y of yokes) { y.rotation.z = -flight.ix * 0.6; y.position.z = -16.5 + flight.iy * 0.09; }
   for (const l of levers) l.rotation.x = 0.55 - flight.throttle * 1.1;
   engineSound();
   if ((infoTimer -= dt) <= 0) {
