@@ -3486,19 +3486,26 @@ function updateDrops(dt) {
 }
 // ---------- Particles: muzzle fire, sparks, smoke and dust ----------
 const pointScale = { value: 500 };
-function particleSystem(max, blending) {
+function particleSystem(max, blending, soft = false) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('rgba', new THREE.BufferAttribute(col, 4));
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending, uniforms: { pointScale },
+    transparent: true, depthWrite: false, blending, uniforms: { pointScale }, defines: soft ? { SOFT: 1 } : {},
     vertexShader: `attribute vec4 rgba; attribute float size; uniform float pointScale; varying vec4 c;
       void main(){c=rgba; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv;
       gl_PointSize=min(size*pointScale*projectionMatrix[1][1]/max(-mv.z,0.05),256.0);}`,
     fragmentShader: `varying vec4 c;
-      void main(){float a=c.a*smoothstep(0.5,0.1,length(gl_PointCoord-0.5)); if(a<0.01) discard; gl_FragColor=vec4(c.rgb,a);
+      void main(){vec2 u=gl_PointCoord-0.5;
+      #ifdef SOFT
+      float n=sin(u.x*17.0+c.g*23.0+c.a*9.0)*sin(u.y*19.0-c.a*13.0)+0.5*sin((u.x+u.y)*31.0+c.a*21.0);
+      float a=c.a*smoothstep(0.5,0.0,length(u)*(1.0+0.22*n));
+      #else
+      float a=c.a*smoothstep(0.5,0.1,length(u));
+      #endif
+      if(a<0.01) discard; gl_FragColor=vec4(c.rgb,a);
       #include <colorspace_fragment>
       }`
   }));
@@ -3529,6 +3536,7 @@ function particleSystem(max, blending) {
   };
 }
 const flames = particleSystem(900, THREE.AdditiveBlending), puffs = particleSystem(400, THREE.NormalBlending);
+const jetSmoke = particleSystem(2400, THREE.NormalBlending, true), jetFire = particleSystem(3600, THREE.AdditiveBlending, true);
 const muzzleLight = new THREE.PointLight(0xfff2e0, 0, 18);
 
 const scatter = (n) => new THREE.Vector3().randomDirection().multiplyScalar(Math.random() * n);
@@ -3558,7 +3566,7 @@ function impact(at, back) {
 function updateParticles(dt) {
   pointScale.value = renderer.xr.isPresenting ? 900 : innerHeight / 2;
   muzzleLight.intensity *= Math.exp(-30 * dt);
-  flames.update(dt); puffs.update(dt);
+  flames.update(dt); puffs.update(dt); jetFire.update(dt); jetSmoke.update(dt);
 }
 // ---------- People: you, your friends and the dummies ----------
 const SPOTS = [[0, 4], [1, 5], [-1, 6], [0, 7]];
@@ -5801,8 +5809,8 @@ function buildJet() {
   for (const e of [-1, 1]) {
     slab(skin, [[e * 0.6, -6], [e * 1.5, -5.1], [e * 0.75, -4.9]], 0.05, 0);
     for (let i = 0; i < 9; i++) box(0.04, 0.05, 0.28, dark, e * 1.06, 0.25, 0.4 + i * 0.4).rotation.x = 0.6;
-    for (const x of [1.6, 2.5, 3.6, 4.8]) box(0.014, 0.012, 2.6 - x * 0.35, dark, e * x, 0.012, 3.4);
-    box(2.6, 0.012, 0.014, trim, e * 3.4, 0.012, 4.1); box(0.5, 0.03, 0.5, lamp(0xffd030), e * 1.4, 0.012, 1.2);
+    for (const x of [1.6, 2.5, 3.6, 4.8]) box(0.014, 0.012, 2.6 - x * 0.35, dark, e * x, -0.008, 3.4);
+    box(2.6, 0.012, 0.014, trim, e * 3.4, -0.008, 4.1); box(0.5, 0.03, 0.5, lamp(0xffd030), e * 1.4, -0.045, 1.2);
     // inside: wires, glowing switch banks, knobs, ribs
     for (let n = 0; n < 4; n++) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.68, 0.45 - n * 0.09, -4.4], [0.72, 0.2 - n * 0.1, -3.6], [0.7, 0.42 - n * 0.11, -2.8], [0.69, 0.15 - n * 0.06, -1.6]].map(([x, y, z]) => new THREE.Vector3(e * x, y, z))), 24, 0.012, 6), [dark, seatM, lamp(0x20d0ff), trim][n]);
     for (let z = -4.2; z < -1.6; z += 0.5) box(0.04, 0.85, 0.05, trim, e * 0.76, 0.12, z);
@@ -5831,11 +5839,11 @@ function buildJet() {
   for (const z of [0.6, 2.9, 4.6]) add(new THREE.ConeGeometry(0.06, 0.5, 4), dark, 0, 1.28, z).rotation.x = 0.5;
   for (const e of [-1, 1]) {
     ring(0.5, 0.04, pale, e * 1.05, -0.35, -0.85); box(0.04, 0.6, 1.4, dark, e * 1.62, -0.35, -0.2);
-    for (const [x, w] of [[2.2, 1.7], [4.4, 2]]) { box(w, 0.02, 0.025, dark, e * x, 0.015, 4.45 - x * 0.04); box(w, 0.025, 0.4, pale, e * x, 0.005, 4.68 - x * 0.05); }
-    for (let i = 0; i < 8; i++) { const x = 1.5 + i * 0.6; box(0.2, 0.02, 0.09, trim, e * x, 0.02, -1.5 + x * 0.87); }
+    for (const [x, w] of [[2.2, 1.7], [4.4, 2]]) { box(w, 0.02, 0.025, dark, e * x, -0.008, 4.45 - x * 0.04); box(w, 0.025, 0.4, pale, e * x, 0.005, 4.68 - x * 0.05); }
+    for (let i = 0; i < 8; i++) { const x = 1.5 + i * 0.6; box(0.2, 0.02, 0.09, trim, e * x, -0.045, -1.5 + x * 0.87); }
     box(0.13, 0.16, 2.1, pale, e * 6.25, -0.12, 3.4); const tip = missileModel(); tip.position.set(e * 6.42, -0.14, 3.2); tip.scale.setScalar(0.75); g.add(tip);
-    add(new THREE.CircleGeometry(0.42, 32), std(0x1d4f9a, 0.5, 0.2), e * 3.4, 0.03, 2.4).rotation.x = -Math.PI / 2; add(new THREE.CircleGeometry(0.26, 32), std(0xe6e8ea, 0.5, 0.2), e * 3.4, 0.035, 2.4).rotation.x = -Math.PI / 2; add(new THREE.CircleGeometry(0.12, 24), red2, e * 3.4, 0.04, 2.4).rotation.x = -Math.PI / 2;
-    for (let i = 0; i < 5; i++) { box(0.2, 0.02, 0.07, i % 2 ? dark : std(0xd8a018, 0.4, 0.4), e * (1.5 + i * 0.001), 0.025, -0.3 + i * 0.14).rotation.y = 0.7; }
+    add(new THREE.CircleGeometry(0.42, 32), std(0x1d4f9a, 0.5, 0.2), e * 3.4, -0.043, 2.4).rotation.x = -Math.PI / 2; add(new THREE.CircleGeometry(0.26, 32), std(0xe6e8ea, 0.5, 0.2), e * 3.4, -0.041, 2.4).rotation.x = -Math.PI / 2; add(new THREE.CircleGeometry(0.12, 24), red2, e * 3.4, -0.039, 2.4).rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 5; i++) { box(0.2, 0.02, 0.07, i % 2 ? dark : std(0xd8a018, 0.4, 0.4), e * (1.5 + i * 0.001), -0.045, -0.3 + i * 0.14).rotation.y = 0.7; }
     for (const z of [3.3, 4, 4.7]) box(0.03, 0.03, 0.5, dark, e * 6.1, -0.05, z + 0.4);
     box(0.06, 0.6, 1.1, skin, e * 0.6, -1.1, 4.6).rotation.z = e * 0.4;
     for (const z of [6.75, 7.05]) ring(0.58, 0.035, hot, e * 0.48, 0, z);
@@ -5867,11 +5875,8 @@ function buildB2() {
   fairing(add, skin, [[-9.7, 0.02, 0.02], [-9, 0.3, 0.2], [-8, 0.55, 0.34], [-6.6, 0.78, 0.52], [-5.25, 0.92, 0.77], [-4.45, 0.93, 0.77]]);
   fairing(add, skin, [[-1.75, 0.93, 0.8], [-1, 1.1, 0.95], [0.6, 1.6, 1], [2.6, 1.3, 0.75], [4.6, 0.6, 0.35], [5.1, 0.05, 0.05]]);
   for (let i = 0; i < 14; i++) box(0.12, 0.06, 0.22, edge, 0, 0.86 - Math.max(0, i - 6) * 0.075, -0.8 + i * 0.36);
-  for (const z of [-7.4, 2.8]) add(new THREE.ConeGeometry(0.1, 0.55, 4).scale(0.25, 1, 1.6), dark, 0, z < 0 ? 0.55 : 0.95, z);
   for (const e of [-1, 1]) {
     for (const x of [3.6, 7, 10.8]) { const z = x * 0.42; box(0.9, 0.02, 0.6, panelM, e * x, surf(x, z) + 0.005, z); for (const [a, b] of [[-0.4, -0.25], [0.4, -0.25], [-0.4, 0.25], [0.4, 0.25]]) add(new THREE.SphereGeometry(0.035, 8, 6), edge, e * x + a, surf(x, z + b) + 0.02, z + b); }
-    for (const x of [4.6, 8, 11.8]) add(new THREE.CapsuleGeometry(0.11, 0.9, 6, 12).rotateX(Math.PI / 2), skin, e * x, -0.55, trail(x) - 1);
-    for (let i = 0; i < 6; i++) add(new THREE.ConeGeometry(0.14, 0.55, 4).scale(1, 1, 0.3), edge, e * (1.95 + i * 0.26), 0.02, 5.35).rotation.x = Math.PI / 2;
   }
   for (const e of [-1, 1]) {
     for (const k of [0.18, 0.55, 0.82]) seam(edge, e * 0.4, lead(0.4) + (trail(0) - lead(0)) * k, e * 14.6, lead(14.6) + (trail(14.6) - lead(14.6)) * k);
@@ -5997,17 +6002,17 @@ function heliMove(j, dt, L, R, dead, key) {
   const ix = limit(key('ArrowRight', 'ArrowLeft') + dead(R?.axes[2])), iy = limit(key('ArrowDown', 'ArrowUp') + dead(R?.axes[3]));
   const coll = limit(key('KeyW', 'KeyS') - dead(L?.axes[3])), pedal = limit(key('KeyD', 'KeyA') + dead(L?.axes[2]));
   const [body, wl, wr, eng] = j.parts, power = 0.4 + 0.6 * eng / 100, alive = j.hp > 0;
-  j.sx = ease(j.sx || 0, ix, 4, dt); j.sy = ease(j.sy || 0, iy, 4, dt); j.v ||= new THREE.Vector3();
+  j.sx = ease(j.sx || 0, ix, 2.2, dt); j.sy = ease(j.sy || 0, iy, 2.2, dt); j.v ||= new THREE.Vector3();
   if (alive) {
-    j.pitch = ease(j.pitch, j.sy * 0.4, 2.5, dt);
-    j.roll = ease(j.roll, j.sx * 0.5 + (wl - wr) / 100 * -0.35 + (body < 60 ? Math.sin(performance.now() / 90) * 0.05 : 0), 2.5, dt);
-    j.yaw -= (pedal * 1.4 + j.sx * 0.5 * limit(j.speed / 30, 0, 1)) * dt;
+    j.pitch = ease(j.pitch, j.sy * 0.4, 1.8, dt);
+    j.roll = ease(j.roll, j.sx * 0.5 + (wl - wr) / 100 * -0.35 + (body < 60 ? Math.sin(performance.now() / 90) * 0.05 : 0), 1.8, dt);
+    j.wy = ease(j.wy || 0, pedal * 1.3 + j.sx * 0.45 * limit(j.speed / 30, 0, 1), 2.5, dt); j.yaw -= j.wy * dt;
   } else {
     j.die = (j.die || 0) + dt; j.pitch = ease(j.pitch, -0.9, 0.4, dt); j.yaw += Math.min(8, 1.5 + j.die * 2.2) * dt; j.roll = Math.sin(j.die * 4) * 0.4;
     if ((j.beep = (j.beep || 0) - dt) <= 0) { j.beep = 0.35; beep(520, 0.3, 0.18); }
   }
   const f = new THREE.Vector3(-Math.sin(j.yaw), 0, -Math.cos(j.yaw)), r = new THREE.Vector3(-f.z, 0, f.x);
-  j.v.addScaledVector(f, -Math.sin(j.pitch) * 55 * power * dt).addScaledVector(r, Math.sin(j.roll) * 45 * power * dt).multiplyScalar(1 - 0.55 * dt);
+  j.v.addScaledVector(f, -Math.sin(j.pitch) * 55 * power * dt).addScaledVector(r, Math.sin(j.roll) * 45 * power * dt).multiplyScalar(1 - 0.36 * dt);
   j.vy = alive ? ease(j.vy || 0, coll * 20 * power - (eng < 30 ? 4 : 0), 2, dt) : Math.max(-30, (j.vy || 0) - 9 * dt);
   const q = (j.q = jetQ(j)), at = new THREE.Vector3(j.x, j.y, j.z).addScaledVector(j.v, dt);
   at.y += j.vy * dt; j.speed = j.v.length(); j.th = Math.abs(coll);
@@ -6023,6 +6028,33 @@ function heliMove(j, dt, L, R, dead, key) {
 function wingTouch(j, at, q) { // wing tips, nose and tail against hills, trees and buildings
   const pts = j.ah ? [[6.5, 2.5, 0], [-6.5, 2.5, 0], [0, -0.4, -6.8], [0, 0.4, 8.5]] : j.b2 ? [[15.4, -0.3, 3], [-15.4, -0.3, 3], [8, -0.3, -3], [-8, -0.3, -3], [0, -0.3, -10]] : [[6.3, -0.15, 3.6], [-6.3, -0.15, 3.6], [0, 0, -9.4]];
   return pts.find((c) => { if (Math.abs(c[0]) > 1 && j.parts[c[0] < 0 ? 1 : 2] <= 0) return false; const p = new THREE.Vector3(...c).applyQuaternion(q).add(at); return p.y < GROUND + Math.max(0, height(p.x, p.z)) + 0.1 || cityHit(p.x, p.y, p.z); });
+}
+const hullDetail = {};
+function decorate(g, type) { // access panels, screws and louvres, only where all four corners touch the hull
+  if (!hullDetail[type]) {
+    const skin = g.children.filter((o) => o.isMesh && !o.material.transparent), ray = new THREE.Raycaster(), list = [];
+    for (const o of skin) o.material.side = THREE.DoubleSide;
+    g.updateMatrixWorld(true);
+    const cast = (from, dir) => { ray.set(from, dir); return ray.intersectObjects(skin, false)[0]; };
+    const [xs, z0, z1, step] = { jet: [[0.45, 1.5, 2.7, 4], -7, 6, 1.25], b2: [[1.2, 3.4, 5.8, 8.2, 11], -7, 5, 1.7], ah: [[0.3, 0.75, 1.3, 2.2], -6, 7, 1.15] }[type];
+    let count = 0;
+    for (const e of [-1, 1]) for (const x of xs) for (let z = z0; z <= z1; z += step) for (const way of type === 'b2' || type === 'ah' ? [-1, 1] : [-1]) {
+      if (Math.abs(x) < 1.1 && z > -5.8 && z < -1.3) continue; // keep the cockpit clear
+      const hit = cast(new THREE.Vector3(e * x, -way * 5, z), new THREE.Vector3(0, way, 0));
+      if (!hit) continue;
+      const n = hit.face.normal.clone(); if (n.y * way > 0) n.negate();
+      if (Math.abs(n.y) < 0.5) continue;
+      const fwd = new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z).normalize(), side = n.clone().cross(fwd);
+      const flat = [[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([a, b]) => { const h = cast(hit.point.clone().addScaledVector(side, a * 0.22).addScaledVector(fwd, b * 0.32).addScaledVector(n, 0.3), n.clone().negate()); return h && Math.abs(h.distance - 0.3) < 0.03; });
+      if (!flat) continue;
+      const m = new THREE.Matrix4().makeBasis(side, n, fwd).setPosition(hit.point);
+      const bit = (w, h, d, px, pz) => list.push(new THREE.BoxGeometry(w, h, d).translate(px, 0.012, pz).applyMatrix4(m));
+      for (const a of [-1, 1]) { bit(0.022, 0.03, 0.62, a * 0.2, 0); bit(0.42, 0.03, 0.022, 0, a * 0.3); for (const b of [-1, 1]) bit(0.05, 0.05, 0.05, a * 0.15, b * 0.25); }
+      if (count++ % 3 === 0) for (let i = 0; i < 5; i++) bit(0.3, 0.045, 0.035, 0, -0.16 + i * 0.08);
+    }
+    hullDetail[type] = list.length ? mergeGeometries(list) : null;
+  }
+  if (hullDetail[type]) mesh(hullDetail[type].clone(), std(type === 'ah' ? 0x747c64 : type === 'b2' ? 0x333945 : 0x767f8b, 0.3, 1), g);
 }
 function jetHoles(g) { // lets damage bite jagged chunks out of this jet's skin
   const uHole = { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCut = { value: new THREE.Vector2(999, 999) };
@@ -6072,16 +6104,39 @@ function shearWings(j) {
 }
 const altitude = (at) => at.y - GROUND - Math.max(0, height(at.x, at.z));
 function maimed(j, q, at, dt) { // a missing wing sends it spinning down
-  const [, wl, wr] = j.parts;
-  if (j.hp <= 0 || (wl > 0 && wr > 0)) return false;
+  const [, wl, wr, eng] = j.parts, Q = () => new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, -1);
+  if (j.hp > 0 && wl > 0 && wr > 0 && eng > 20) return false;
   if (altitude(at) <= 3) return !!j.spinning;
-  j.spinning = true; const way = wr >= wl ? 1 : -1;
-  if (j.ah) { j.yaw += way * 5 * dt; q.copy(jetQ(j)); } else {
-    q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), way * 4 * dt));
-    q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(q).setY(0).normalize(), -0.25 * dt));
+  if (!j.spinning) {
+    j.spinning = true; j.ft = 0; j.bq = q.clone();
+    j.fv = j.ah && j.v ? j.v.clone().setY(j.vy || 0) : Z.clone().applyQuaternion(q).multiplyScalar(Math.max(j.speed, 15));
   }
-  at.y -= (j.sink = Math.min(28, (j.sink || 0) + 7 * dt)) * dt;
+  j.ft += dt;
+  j.fv.y -= Math.min(1, j.ft / 2.5) * 24 * dt; j.fv.x *= 1 - 0.12 * dt; j.fv.z *= 1 - 0.12 * dt; j.fv.clampLength(0, 140);
+  const n = Z.clone().applyQuaternion(j.bq), down = new THREE.Vector3(0, -1, 0), pivot = n.clone().cross(down);
+  if (pivot.lengthSq() < 1e-4) pivot.set(1, 0, 0).applyQuaternion(j.bq);
+  j.bq.premultiply(Q().setFromAxisAngle(pivot.normalize(), Math.min(n.angleTo(down), Math.min(1, 0.06 + 0.18 * j.ft) * dt)));
+  j.bq.multiply(Q().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (wr >= wl ? 1 : -1) * Math.min(6, 0.5 + j.ft) * dt)).normalize(); // spins around its own nose
+  q.copy(j.bq); at.set(j.x, j.y, j.z).addScaledVector(j.fv, dt); j.speed = j.fv.length();
+  if (j.ah && j.v) { j.v.set(j.fv.x, 0, j.fv.z); j.vy = j.fv.y; }
+  const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); j.pitch = e.x; j.yaw = e.y; j.roll = -e.z;
   return false;
+}
+function burnTrail(j, i, local, heavy, dt) { // evenly spaced along the path, so the trail has no gaps
+  const at = cityRoot.worldToLocal(j.g.localToWorld(local.clone()));
+  const t = ((j.trail ||= [])[i] ||= { p: at.clone(), n: 0 });
+  if (t.p.distanceTo(at) > 25) t.p.copy(at);
+  t.n = Math.min(t.n + dt * (heavy ? 80 : 40), 8);
+  const count = Math.floor(t.n); t.n -= count;
+  for (let k = 0; k < count; k++) {
+    const w = cityRoot.localToWorld(t.p.clone().lerp(at, (k + 1) / count)), r = Math.random();
+    jetSmoke.emit(w.clone().add(scatter(0.3)), scatter(1.2), { life: 1.6 + r, size: 0.7 + r * 0.5, grow: 4, color: [0.07 + r * 0.08, 0.07 + r * 0.07, 0.07 + r * 0.07], a: 0.4, drag: 1.2 });
+    if (!heavy) continue;
+    jetFire.emit(w.clone().add(scatter(0.2)), scatter(1), { life: 0.12 + r * 0.12, size: 0.6 + r * 0.3, grow: 0.3, color: [1, 0.9, 0.5], a: 0.9 });
+    jetFire.emit(w.clone().add(scatter(0.5)), scatter(2), { life: 0.3 + r * 0.3, size: 1 + r * 0.8, grow: 0.8, color: [1, 0.45, 0.08], a: 0.55, drag: 1 });
+    if (r < 0.1) jetFire.emit(w, scatter(9), { life: 0.6 + r * 4, size: 0.12, color: [1, 0.75, 0.3], gravity: 6 });
+  }
+  t.p.copy(at);
 }
 function partOf(j, p, missile) {
   const l = j.g.worldToLocal(cityRoot.localToWorld(p.clone()));
@@ -6126,8 +6181,8 @@ const remoteJets = new Map(), shots = [];
 const lockRing = mesh(new THREE.TorusGeometry(1, 0.035, 8, 4), new THREE.MeshBasicMaterial({ color: 0x40ff70, fog: false, depthTest: false }), cityRoot);
 lockRing.visible = false;
 const jetQ = (j) => new THREE.Quaternion().setFromEuler(new THREE.Euler(j.pitch, j.yaw, -j.roll, 'YXZ'));
-function newJet(b2 = false, ah = false) { const g = ah ? buildApache() : b2 ? buildB2() : buildJet(); jetHoles(g); g.traverse((o) => { o.userData.soft = true; });
-  for (const size of [3.2, 6]) { const glow = new THREE.Sprite(flareGlow); glow.scale.setScalar(size); glow.raycast = () => {}; g.userData.flash.add(glow); } cityRoot.add(g); const j = { g, b2, ah, parts: [100, 100, 100, 100] }; jets.push(j); return j; }
+function newJet(b2 = false, ah = false) { const g = ah ? buildApache() : b2 ? buildB2() : buildJet(); decorate(g, ah ? 'ah' : b2 ? 'b2' : 'jet'); jetHoles(g); g.traverse((o) => { o.userData.soft = true; });
+  for (const size of [1.3]) { const glow = new THREE.Sprite(flareGlow); glow.scale.setScalar(size); glow.raycast = () => {}; g.userData.flash.add(glow); } cityRoot.add(g); const j = { g, b2, ah, parts: [100, 100, 100, 100] }; jets.push(j); return j; }
 function dropJet(j) { if (j === ride2) rig.rotation.set(0, j.yaw + j.off, 0); j.g.removeFromParent(); jets.splice(jets.indexOf(j), 1); }
 function jetScreen(w, h, pw, ph, parent, glow) {
   const c = document.createElement('canvas'); c.width = pw; c.height = ph;
@@ -6251,24 +6306,35 @@ function jetDamage(j, hp, dt) {
     j.g.userData.hole[i].set(...c, radius);
     if ((i === 1 || i === 2) && h <= 0) at.x = Math.sign(c[0]) * stump(j);
     if (radius && (i === 1 || i === 2)) for (const o of j.g.children) if (o.isGroup && o.position.z > 1.5 && o.position.distanceTo(at) < radius + 1) o.visible = false;
-    if (h >= 70 || Math.random() > dt * 25) return;
-    const w = j.g.localToWorld(at.add(scatter(0.8)));
-    puffs.emit(w.clone(), scatter(1), { life: 2.2, size: 0.9, grow: 3, color: [0.1, 0.1, 0.1], a: 0.65, drag: 1 });
-    if (h < 45) for (let n = 0; n < 3; n++) flames.emit(w.clone(), scatter(2), { life: 0.2 + Math.random() * 0.25, size: 1 + Math.random(), color: [1, 0.5, 0.08], gravity: 0 });
+    if (h < 70) burnTrail(j, i, at, h < 45, dt);
   });
-  if (hp <= 0) for (let i = 0; i < 6; i++) {
-    const w = j.g.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 3, 0.2, 1 + Math.random() * 7));
-    flames.emit(w.clone(), scatter(3), { life: 0.3 + Math.random() * 0.5, size: 1.2 + Math.random() * 1.6, color: [1, 0.35 + Math.random() * 0.35, 0.05], gravity: 0 });
-    if (i < 2) puffs.emit(w, scatter(1), { life: 2.5, size: 1.2, grow: 3, color: [0.08, 0.07, 0.07], a: 0.65, drag: 1 });
-  }
+  if (hp <= 0) [1.5, 5].forEach((z, i) => burnTrail(j, 4 + i, new THREE.Vector3(0, 0.3, z), true, dt));
 }
 function setHurt(h) {
   if (jetHurt < 100 && h >= 100) for (const x of [-10, 10]) burst(new THREE.Vector3(x, 4, -2), 8);
   jetHurt = h;
 }
+let glassCrack = null;
+function crackCanopy(j) {
+  if ((j.cracks = (j.cracks || 0) + 1) > 5) return;
+  if (!glassCrack) {
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const x = c.getContext('2d'), haze = x.createRadialGradient(256, 256, 0, 256, 256, 150), pts = [];
+    haze.addColorStop(0, '#f4faffe0'); haze.addColorStop(0.35, '#dde8f080'); haze.addColorStop(1, '#dde8f000'); x.fillStyle = haze; x.fillRect(0, 0, 512, 512);
+    x.strokeStyle = '#ffffffe0';
+    for (let i = 0; i < 18; i++) { let a = i * 0.35 + Math.random() * 0.2, r = 8; x.lineWidth = 1 + Math.random() * 3; x.beginPath(); x.moveTo(256, 256); while (r < 150 + (i % 3) * 45) { r += 18 + Math.random() * 25; a += (Math.random() - 0.5) * 0.25; x.lineTo(256 + Math.cos(a) * r, 256 + Math.sin(a) * r); } x.stroke(); }
+    x.lineWidth = 1.5;
+    for (const r of [28, 55, 92, 140]) { x.beginPath(); for (let i = 0; i <= 18; i++) { const a = i * 0.35, k = r * (0.85 + Math.random() * 0.3); x[i ? 'lineTo' : 'moveTo'](256 + Math.cos(a) * k, 256 + Math.sin(a) * k); } x.stroke(); }
+    glassCrack = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  }
+  const m = mesh(new THREE.PlaneGeometry(0.75, 0.75), glassCrack, j.g, (Math.random() - 0.5) * 0.9, 0.85 + Math.random() * 0.35, -4.1);
+  m.rotation.z = Math.random() * 6.3; m.raycast = () => {};
+  thud(3800, 1.6, 0.25, 'highpass'); beep(2600, 0.25, 0.08, 0, 'triangle', 900);
+}
 function hurtJet(d, pt) {
   if (!ride2) return;
   const i = [0, 1, 2, 3].includes(pt) ? pt : 0;
+  if (d <= 10 && Math.random() < 0.2) crackCanopy(ride2); // a cannon round in the glass
   d *= ride2.ah ? 0.4 : ride2.b2 ? 0.65 : 1; // apache is toughest, then the B2
   ride2.parts[i] = Math.max(0, ride2.parts[i] - d * 1.6); clank();
   ride2.hp = Math.max(0, ride2.hp - d);
@@ -6538,9 +6604,9 @@ function tracer(j) { // one brrrt: a slug, a flash and a deep thump every 45 ms
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), aim);
   slugs.push({ m, v: aim.clone().multiplyScalar(1400), life: 3.5, mine: j === ride2 });
   j.g.userData.flash.visible = true; j.flashT = 0.03;
-  jetLight.position.copy(from); jetLight.intensity = 900;
+  jetLight.position.copy(from); jetLight.intensity = 320;
   j.g.userData.flash.scale.setScalar(0.8 + Math.random() * 0.8); j.g.userData.flash.rotation.z = Math.random() * 6.3;
-  for (let n = 0; n < 8; n++) flames.emit(cityRoot.localToWorld(from.clone()), scatter(7), { life: 0.08, size: 2.6, color: [1, 0.8, 0.35], gravity: 0 });
+  for (let n = 0; n < 3; n++) flames.emit(cityRoot.localToWorld(from.clone()), scatter(3), { life: 0.06, size: 1.2, color: [1, 0.8, 0.35], gravity: 0 });
   const brass = mesh(jetSlugGeo, jetSlugMat, cityRoot); brass.position.copy(from); brass.scale.setScalar(0.7);
   slugs.push({ m: brass, v: new THREE.Vector3(1, -2, 0).applyQuaternion(j.g.quaternion).multiplyScalar(4).add(scatter(2)).add(dir.clone().multiplyScalar(j.speed ? j.speed / 650 : 0)), life: 0.7, casing: true });
   puffs.emit(cityRoot.localToWorld(from.clone()), scatter(1.5), { life: 0.6, size: 0.3, grow: 4, color: [0.6, 0.6, 0.6], a: 0.3, drag: 2 });
@@ -6657,8 +6723,13 @@ function updateJets(dt) {
   for (const j of jets) if ((j.flashT -= dt) <= 0) j.g.userData.flash.visible = false;
   boomGlow -= dt; if (boomGlow <= 0) jetLight.intensity *= Math.exp(-30 * dt);
 }
-let chop = null;
+let chop = null, bus = null;
+function engineBus() { // one filter for all engine noise; it closes down when you sit in a cockpit
+  if (!bus) { bus = audio.createBiquadFilter(); bus.type = 'lowpass'; bus.frequency.value = 18000; bus.connect(audio.destination); }
+  return bus;
+}
 function rotors(dt) {
+  if (bus) bus.frequency.setTargetAtTime(ride2 ? 320 : 18000, audio.currentTime, 0.25);
   let loud = 0;
   camera.getWorldPosition(head);
   for (const j of jets) {
@@ -6675,14 +6746,14 @@ function rotors(dt) {
   if (!chop) {
     const n = audio.createBufferSource(), f = audio.createBiquadFilter(), am = audio.createGain(), out = audio.createGain(), lfo = audio.createOscillator(), depth = audio.createGain();
     n.buffer = noiseBuffer; n.loop = true; f.type = 'lowpass'; f.frequency.value = 320; am.gain.value = 0.5; out.gain.value = 0; lfo.type = 'sawtooth'; lfo.frequency.value = 19; depth.gain.value = -0.5;
-    lfo.connect(depth).connect(am.gain); n.connect(f).connect(am).connect(out).connect(audio.destination); n.start(); lfo.start(); chop = out;
+    lfo.connect(depth).connect(am.gain); n.connect(f).connect(am).connect(out).connect(engineBus()); n.start(); lfo.start(); chop = out;
   }
   chop.gain.setTargetAtTime(Math.min(2.2, loud * 2.2), audio.currentTime, 0.2);
 }
 function jetNoise(dt) {
   if (!audio) return;
   if (!jetAudio) {
-    const out = audio.createGain(); out.gain.value = 0; out.connect(audio.destination);
+    const out = audio.createGain(); out.gain.value = 0; out.connect(engineBus());
     const layer = (type, freq, q, level) => { const n = audio.createBufferSource(), f = audio.createBiquadFilter(), v = audio.createGain(); n.buffer = noiseBuffer; n.loop = true; n.playbackRate.value = 0.8 + Math.random() * 0.4; f.type = type; f.frequency.value = freq; f.Q.value = q; v.gain.value = level; n.connect(f).connect(v).connect(out); n.start(); return f; };
     layer('lowpass', 160, 0.7, 1.6); const roar = layer('bandpass', 650, 0.8, 0.8); layer('highpass', 5000, 0.7, 0.12);
     const whine = [2350, 2368, 4720].map((f, i) => { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = f; v.gain.value = i === 2 ? 0.008 : 0.02; o.connect(v).connect(out); o.start(); return o; });
