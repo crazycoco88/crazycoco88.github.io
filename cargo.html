@@ -19,11 +19,11 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 17</small>
+  <b>Cargo Chaos VR</b> <small>version 18</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
-  <small>Left stick: walk. Right stick: turn. X: weapon menu. Right trigger: select or fire. Hold right grip to keep a weapon, release to drop, squeeze on a glowing one to pick it up. Left grip near the weapon: hold with both hands. Click the right stick to jump. Swing to use melee or punch. Flying: hold grip on a yoke or throttle lever in the cockpit. Left stick also steers and right stick up/down sets throttle while you hold them.</small>
+  <small>Grenade: hold your left hand on it and pull the left trigger to pull the pin, then throw. Left stick: walk. Right stick: turn. X: weapon menu. Right trigger: select or fire. Hold right grip to keep a weapon, release to drop, squeeze on a glowing one to pick it up. Left grip near the weapon: hold with both hands. Click the right stick to jump. Swing to use melee or punch. Flying: hold grip on a yoke or throttle lever in the cockpit. Left stick also steers and right stick up/down sets throttle while you hold them.</small>
 </div>
 <script>
   addEventListener('error', (e) => { const s = document.getElementById('status'); if (s) s.textContent = 'Error: ' + e.message + ' (line ' + e.lineno + ')'; });
@@ -74,8 +74,8 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 200 });
 renderer.shadowMap.enabled = true;
-renderer.xr.setFramebufferScaleFactor(1.2);
-renderer.xr.addEventListener('sessionstart', () => renderer.xr.getSession().updateTargetFrameRate?.(90).catch(() => {}));
+renderer.xr.setFramebufferScaleFactor(1);
+renderer.xr.addEventListener('sessionstart', () => renderer.xr.getSession().updateTargetFrameRate?.(72).catch(() => {}));
 
 // ---------- Textures ----------
 function texture(base, draw, repeat = 1) {
@@ -342,8 +342,7 @@ function weaponShapes(kind) {
     if (big) {
       body('tan', [[0.05, -0.04, 0.042, 0.048], [0.13, -0.04, 0.042, 0.048]], 4);
       for (let k = 0; k < 6; k++) cyl('brass', 0.005, 0.06 + k * 0.012, 0.07 + k * 0.012, 0.012);
-      path('black', [[0.02, 0.078], [0.05, 0.13], [0.14, 0.13], [0.17, 0.078]], 0.007);
-      for (const x of [-0.02, 0.02]) cyl('steel', 0.005, 0.36, 0.56, 0.015, 0.005, x);
+            for (const x of [-0.02, 0.02]) cyl('steel', 0.005, 0.36, 0.56, 0.015, 0.005, x);
     } else path('black', [[0.08, 0.025], [0.09, -0.06], [0.12, -0.13]], 0.013, 0.028, 4);
     for (const f of [-0.05, 0.04, 0.12]) pin('steel', f, 0.04, 0.023, 0.004);
     grip('polymer'); guard(0.022, 0.016);
@@ -365,7 +364,6 @@ function weaponShapes(kind) {
     cyl('brass', 0.0364, -0.004, 0.003, 0); cyl('steel', 0.0095, 0.062, 0.072, 0);
     cyl('gunMetal', 0.014, 0.04, 0.062, 0);
     path('steel', [[0.062, 0.008], [0.04, 0.038], [-0.01, 0.042]], 0.007, 0.002);
-    path('brass', [[0.055, -0.012], [0.07, -0.025], [0.058, -0.035]], 0.002);
   } else if (kind === 'Molotov') {
     add('brass', [[-0.09, 0.028], [-0.082, 0.034], [0.05, 0.034], [0.085, 0.015], [0.14, 0.013]].map(([f, w]) => ring(f, 0, w, w)), 32);
     cyl('tape', 0.0348, -0.04, 0.025, 0);
@@ -373,7 +371,19 @@ function weaponShapes(kind) {
     cyl('steel', 0.0155, 0.128, 0.14, 0);
     path('redShell', [[0.135, 0], [0.165, 0.012], [0.19, -0.006]], [0.012, 0.009, 0.003]);
   }
+  if (kind === 'LMG' || kind === 'Carbine') {
+    cyl('gunMetal', 0.022, -0.01, 0.13, 0.112); cyl('black', 0.027, 0.1, 0.135, 0.112); cyl('steel', 0.007, 0.04, 0.065, 0.137);
+    for (const f of [0.01, 0.085]) { path('gunMetal', [[f, 0.078], [f, 0.096]], 0.009, 0.006, 4); cyl('black', 0.024, f - 0.004, f + 0.004, 0.112); }
+  }
   // ---------- fine detail ----------
+  if (['Pistol', 'Rifle', 'Shotgun', 'SMG', 'Sniper', 'Revolver', 'LMG', 'Carbine'].includes(kind)) // checkered grip
+    for (let i = -5; i <= 5; i++) for (const j of [-1, 0, 1]) pin('black', GRIP.f + rake[1] * i * 0.13 * GRIP.half + j * 0.006, GRIP.u + rake[0] * i * 0.13 * GRIP.half, GRIP.w + 0.0006, 0.0014);
+  if (kind === 'Katana') for (let k = 0; k < 14; k++) pin('steel', 0.1 + k * 0.04, 0.004 + (k / 14) ** 2 * 0.045 - 0.007 + (k % 2) * 0.002, 0.0038, 0.0016); // temper line
+  if (kind === 'Fire axe' || kind === 'Hatchet' || kind === 'Spear' || kind === 'Baseball bat') {
+    for (let k = 0; k < 7; k++) path('woodDark', [[0.08 + k * 0.035, -0.008 + (k % 3) * 0.008], [0.13 + k * 0.035, -0.006 + (k % 3) * 0.008]], kind === 'Baseball bat' ? 0.017 + k * 0.0022 : 0.0164, 0.001); // grain
+  }
+  if (kind === 'Crowbar') for (const f of [0.05, 0.2, 0.34]) cyl('steel', 0.0114, f, f + 0.006, 0);
+  if (kind === 'Grenade') { for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; path('black', [[-0.03, 0], [0.03, 0]].map(([f]) => [f, Math.sin(a) * 0.031]), 0.0016); } cyl('red', 0.0145, 0.05, 0.053, 0); }
   // half-width of each gun's receiver, then: ejection port [f, u], rear sight [f, u], front sight [f, u]
   const FINE = { Pistol: [0.0147, [0.047, 0.056], [-0.038, 0.069], [0.123, 0.069]], Rifle: [0.0197, [0.06, 0.052], [-0.04, 0.081], [0.386, 0.105]],
     Shotgun: [0.0212, [0.033, 0.052], null, null], SMG: [0.019, [0.05, 0.05], [-0.045, 0.08], [0.13, 0.08]], Sniper: [0.019, [0.05, 0.05], null, [0.64, 0.062]],
@@ -752,6 +762,16 @@ const black = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.45,
 const lampGlow = new THREE.MeshBasicMaterial({ color: 0xfff2d8 });
 
 // the two skins of the hull, with holes for windows and the ramp
+// a floor that follows the curve of the hull, so it meets the walls with no gap
+function deck(y, from, to, material) {
+  const pos = [], uv = [], index = [], n = Math.ceil((to - from) / 0.25);
+  for (let k = 0; k <= n; k++) {
+    const z = from + (to - from) * k / n, [r, cy] = profile(z), w = WIDE * Math.sqrt(Math.max(0, r * r - (y - cy) ** 2)) + 0.03;
+    pos.push(-w, y, z, w, y, z); uv.push(0, k / n, 1, k / n);
+    if (k < n) { const a = k * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
+  return mesh(shapeGeo({ pos, uv, index }), material, scene);
+}
 function shell(out, material, inside) {
   const zs = new Set();
   for (let z = -24; z < 51; z += 0.9) zs.add(+z.toFixed(2));
@@ -761,7 +781,7 @@ function shell(out, material, inside) {
   for (const z of list) for (let i = 0; i <= N; i++) { pos.push(...onHull(i * 5 - 90, z, out)); uv.push(i * 5 / 30, z / 1.5); }
   for (let r = 0; r + 1 < list.length; r++) for (let i = 0; i < N; i++) {
     const z = (list[r] + list[r + 1]) / 2, deg = i * 5 - 87.5, y = onHull(deg, z)[1];
-    if (windowAt(deg, z) || tailOpening(y, z) || exitHole(y, z) || (inside && y < -0.1 && z > -12)) continue;
+    if (windowAt(deg, z) || tailOpening(y, z) || exitHole(y, z) || (inside && y < -0.1 && z > -12) || (z > -17 && z < -12 && y > -0.75 && y < 1.9)) continue;
     const a = r * (N + 1) + i, b = a + N + 1;
     index.push(a, a + 1, b, a + 1, b + 1, b);
   }
@@ -927,8 +947,28 @@ chrome.envMap.mapping = THREE.EquirectangularReflectionMapping;
   const rug = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('#6e2630', (g) => speckle(g, 9000, ['#00000050', '#e8c07a40']), 3) });
   const timber = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.6 });
   const linen = new THREE.MeshStandardMaterial({ color: 0xe9e2d2, roughness: 0.95 }), blanket = new THREE.MeshStandardMaterial({ color: 0x35517a, roughness: 0.95 });
-  round(3.8, 0.1, 3.7, rug, 0, -0.85, -15.15, 0.01);
-  for (let i = 0; i < 4; i++) round(1.3, 0.08, 0.36, timber, 1.25, -0.04 - i * 0.2, -12.2 - i * 0.36, 0.02);
+  deck(-0.8, -17.02, -12, rug);
+  for (let i = 0; i < 5; i++) { // little staircase down from the door
+    const y = -i * 0.16, z = -12.14 - i * 0.27;
+    round(1.3, y + 0.8 + 0.001, 0.27, timber, 1.25, (y - 0.8) / 2, z, 0.015);
+    round(1.3, 0.025, 0.06, chrome, 1.25, y, z - 0.11, 0.01);
+  }
+  for (const x of [0.62, 1.88]) {
+    bar([[x, 0.85, -12.1], [x, 0.1, -13.4]], 0.028, chrome, 2);
+    for (const [y, z] of [[0, -12.14], [-0.64, -13.22]]) bar([[x, y, z], [x, y + 0.82, z]], 0.02, metal, 2);
+  }
+  const pane = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, roughness: 0.03, metalness: 0.6, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+  { const pos = [], uv = [], index = [];
+    for (let z = -17; z < -12.01; z += 0.25) for (let d = -90; d < 270; d += 5) {
+      const y = onHull(d + 2.5, z + 0.125)[1];
+      if (y <= -0.75 || y >= 1.9) continue;
+      const a = pos.length / 3;
+      for (const [dd, dz] of [[0, 0], [5, 0], [0, 0.25], [5, 0.25]]) { pos.push(...onHull(d + dd, z + dz, 0.03)); uv.push(0, 0); }
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    mesh(shapeGeo({ pos, uv, index }), pane, scene);
+    for (const z of [-17, -15.33, -13.66, -12.05]) for (const [a, b] of [[-35, 30], [150, 215]]) bar(Array.from({ length: 14 }, (_, k) => onHull(a + (b - a) * k / 13, z, -0.03)), 0.04, metal, 30);
+  }
   round(1, 0.22, 2.1, timber, -0.95, -0.69, -15, 0.05); round(0.92, 0.2, 2, linen, -0.95, -0.5, -15, 0.09);
   round(0.96, 0.1, 1.3, blanket, -0.95, -0.38, -14.7, 0.05); round(0.7, 0.14, 0.4, linen, -0.95, -0.34, -15.72, 0.07);
   for (const x of [-1.55, -0.45]) round(0.06, 1.8, 0.34, timber, x, 0.1, -12.3, 0.02);
@@ -946,7 +986,7 @@ chrome.envMap.mapping = THREE.EquirectangularReflectionMapping;
     const [rad, cy] = profile(z), shape = new THREE.Shape(), top = Math.asin((2.12 - cy) / rad);
     shape.absellipse(0, cy, rad * WIDE, rad, Math.PI - top, Math.PI * 2 + top, false);
     if (door) shape.holes.push(new THREE.Path([[-0.55, -0.8], [0.55, -0.8], [0.55, 1.6], [-0.55, 1.6]].map((p) => new THREE.Vector2(...p))));
-    solid(mesh(new THREE.ShapeGeometry(shape, 48), panel, scene, 0, 0, z));
+    solid(mesh(new THREE.ShapeGeometry(shape, 48), door ? pane : panel, scene, 0, 0, z));
   }
   for (const x of [-0.59, 0.59]) round(0.08, 2.4, 0.14, metal, x, 0.4, -17, 0.03);
   round(3.6, 0.1, 3.2, floorMat, 0, -0.35, -18.6, 0.02);
@@ -1121,7 +1161,7 @@ for (const s of [-1, 1]) for (const [deg, rad] of [[44, 0.05], [51, 0.03], [64, 
 }
 // cockpit: carpet, switch banks, side consoles, wiring and a fuller seat and yoke
 const carpet = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('#3a2f45', (g) => speckle(g, 9000, ['#00000050', '#ffffff18', '#8a2f3a60']), 6) });
-round(6, 0.02, 4.6, carpet, 0, 2.21, -14.5, 0.008);
+deck(2.212, -23.5, -12.06, carpet);
 const knobs = [black, chrome, hazard, new THREE.MeshBasicMaterial({ color: 0x49ff8a }), new THREE.MeshBasicMaterial({ color: 0xffa030 })];
 for (const s of [-1, 1]) {
   round(0.7, 0.75, 2.4, black, s * 2.1, 2.6, -15.4, 0.1);
@@ -1952,12 +1992,12 @@ function curlHand(l, [index, rest, thumb]) {
     const pull = THREE.MathUtils.clamp((index - 0.4) / 0.35, 0, 1);
     l.angles.forEach((angles, i) => angles.forEach((a, k) => {
       const target = grip ? grip.fingers[i][k] + (i ? 0 : [0.03, 0.07, 0.1][k] * pull) : [1.3, 1.55, 1.15][k] * (i ? rest : index);
-      angles[k] = a + (target - a) * 0.3;
+      angles[k] = a + (target - a) * 0.16;
     }));
     const closed = [[-0.75, 0.3, -0.6], [-0.85, -0.25, -0.45]];
     l.thumb.forEach((d, i) => {
       const target = grip ? new THREE.Vector3(...grip.thumb[i]) : new THREE.Vector3(...THUMB.open[i]).lerp(new THREE.Vector3(...closed[i]), thumb);
-      d.lerp(target.normalize(), 0.3).normalize();
+      d.lerp(target.normalize(), 0.16).normalize();
     });
     return;
   }
@@ -2254,8 +2294,10 @@ function makeWeapon(i) {
     const lists = {};
     for (const [material, shape] of weaponShapes(kind)) (lists[material] ||= []).push(toCreasedNormals(shapeGeo(shape), 0.8));
     weaponCache[kind] = Object.entries(lists).map(([material, list]) => [material, mergeGeometries(list)]);
+    if (['Katana', 'Fire axe', 'Crowbar', 'Hatchet', 'Spear'].includes(kind)) for (const [, geo] of weaponCache[kind]) geo.rotateZ(Math.PI);
   }
   for (const [material, geo] of weaponCache[kind]) mesh(geo, WEAPON_MATS[material], g);
+  if (kind === 'Grenade') mesh(new THREE.TorusGeometry(0.02, 0.0035, 8, 24), WEAPON_MATS.brass, g, 0, -0.03, -0.062).name = 'pin';
   return g;
 }
 // where the bullet comes out: [forward, up]
@@ -2476,8 +2518,8 @@ function explode(p, molotov) {
     if (!chest) continue;
     const d = chest.distanceTo(p), away = chest.clone().sub(p).normalize();
     if (d > 6) continue;
-    if (person === me && me.safe <= 0) { me.hp = Math.max(0, me.hp - 120 * Math.max(0, 1 - d / 5)); shove.copy(away).multiplyScalar(11 * (1 - d / 6)).setY(0); }
-    if (d < 4) { person.stun = 4; person.hit = { point: chest.clone(), dir: away.setY(away.y + 0.6).normalize() }; }
+    if (person === me && me.safe <= 0) { me.hp = Math.max(0, me.hp - 35 * Math.max(0, 1 - d / 3)); shove.copy(away).multiplyScalar(11 * (1 - d / 6)).setY(0); }
+    if (d < 1.8) { person.stun = 3; person.hit = { point: chest.clone(), dir: away.setY(away.y + 0.6).normalize() }; }
   }
   if (p.z < -24 || p.z > 45 || Math.abs(p.x) > 7) return;
   if (!holeable) makeHoleable();
@@ -2531,7 +2573,7 @@ function updateItems(dt) {
   const obstacles = capsules();
   for (const item of [...items]) {
     const bomb = WEAPONS[item.w].bomb;
-    if (bomb) {
+    if (bomb === 'fire' || (bomb && item.armed)) {
       item.fuse ??= 3;
       if ((item.fuse -= dt) <= 0 || (bomb === 'fire' && item.hit)) { removeItem(item.id); explode(item.m.position.clone(), bomb === 'fire'); continue; }
     }
@@ -2580,13 +2622,31 @@ function nearestItem(hand) {
   return best;
 }
 const handVelocity = new THREE.Vector3(), handBefore = new THREE.Vector3();
+let pinOut = false;
+function arm(m) {
+  const item = m.armed && items.find((i) => i.id === m.item);
+  if (!item) return;
+  item.armed = true;
+  const pin = item.m.getObjectByName('pin');
+  if (pin) pin.visible = false;
+}
+function pullPin() {
+  if (pinOut || WEAPONS[equipped]?.name !== 'Grenade' || !held) return;
+  const pad = [...(renderer.xr.getSession()?.inputSources ?? [])].find((p) => p.handedness === 'left')?.gamepad;
+  const near = rawHands[0].p.distanceTo(held.getWorldPosition(new THREE.Vector3())) < 0.18;
+  if (!keys.KeyP && !(near && (pad?.buttons[0]?.value ?? 0) > 0.6)) return;
+  pinOut = true;
+  held.getObjectByName('pin').visible = false;
+  sound('click'); pulseHand(null, 0.8, 60);
+}
 function dropWeapon() {
   if (!equipped || !held) return;
   held.updateMatrixWorld(true);
-  const m = { t: 'drop', item: myNumber + '-' + (nextItem++) + '-' + Math.random().toString(36).slice(2, 6), w: equipped,
+  const m = { t: 'drop', armed: pinOut, item: myNumber + '-' + (nextItem++) + '-' + Math.random().toString(36).slice(2, 6), w: equipped,
     p: held.getWorldPosition(new THREE.Vector3()).toArray(), q: held.getWorldQuaternion(new THREE.Quaternion()).toArray(),
     v: handVelocity.clone().multiplyScalar(WEAPONS[equipped].bomb ? 1.8 : 1).clampLength(0, WEAPONS[equipped].bomb ? 14 : 6).toArray() };
   spawnItem(m.item, m.w, m.p, m.q, m.v);
+  arm(m);
   send(m);
   equip(0);
 }
@@ -2637,8 +2697,10 @@ function updateGunEffects(dt) {
 // ---------- Wounds ----------
 function decal(draw) {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  draw(c.getContext('2d'));
+  c.width = c.height = 256;
+  const g2 = c.getContext('2d');
+  g2.scale(2, 2);
+  draw(g2);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -2652,21 +2714,33 @@ function blot(g, x, y, r, color) {
   }
   g.fill();
 }
+function drip(g, x, y, len, w) {
+  g.strokeStyle = '#5c0306e6'; g.lineCap = 'round'; g.lineWidth = w;
+  g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 3, y + len * 0.3, x - 4, y + len * 0.6, x + Math.random() * 4 - 2, y + len); g.stroke();
+  blot(g, x, y + len, w * 0.7, '#4a0204');
+  g.fillStyle = '#ff9a9a55'; g.fillRect(x - 1, y + len - 2, 1.5, 1.5);
+}
+function spatter(g, r, n) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 7, d = r * (0.5 + Math.random()); blot(g, 64 + Math.cos(a) * d, 58 + Math.sin(a) * d, 0.6 + Math.random() * 2.4, '#6e0508cc'); }
+}
 const woundMats = {
   hole: decal((g) => {
-    blot(g, 64, 50, 27, '#7a0a0c99');
-    for (let i = 0; i < 5; i++) { g.fillStyle = '#6a0508dd'; g.fillRect(48 + Math.random() * 30, 55, 3 + Math.random() * 4, 25 + Math.random() * 45); }
-    blot(g, 64, 50, 16, '#8c0a0c'); blot(g, 64, 50, 9, '#1c0001');
+    blot(g, 64, 52, 32, '#3b0c2a45'); blot(g, 64, 52, 24, '#8a100e88'); spatter(g, 34, 45);
+    for (let i = 0; i < 6; i++) drip(g, 52 + Math.random() * 24, 56, 20 + Math.random() * 46, 1.5 + Math.random() * 3.5);
+    blot(g, 64, 52, 17, '#8f0a0c'); blot(g, 64, 52, 12, '#c2575088'); blot(g, 64, 52, 9, '#430003'); blot(g, 64, 52, 5.5, '#0d0000');
+    g.fillStyle = '#ffd0d0aa'; g.beginPath(); g.ellipse(58, 46, 3, 1.5, -0.6, 0, 7); g.fill();
   }),
   cut: decal((g) => {
-    blot(g, 64, 64, 18, '#7a0a0c77');
-    for (const [w, color] of [[15, '#8c0c10'], [6, '#250002']]) {
-      g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(18, 84); g.quadraticCurveTo(62, 58, 110, 40); g.stroke();
-    }
-    for (let i = 0; i < 6; i++) { g.fillStyle = '#6a0508cc'; g.fillRect(30 + i * 13, 70 - i * 6, 4, 15 + Math.random() * 30); }
+    spatter(g, 40, 35);
+    for (let i = 0; i < 7; i++) drip(g, 28 + i * 12, 76 - i * 6, 14 + Math.random() * 32, 1.5 + Math.random() * 3);
+    const slash = (w, color, bend) => { g.fillStyle = color; g.beginPath(); g.moveTo(14, 86); g.quadraticCurveTo(58, bend - w, 114, 38); g.quadraticCurveTo(66, bend + w, 14, 86); g.fill(); };
+    slash(24, '#a8201c99', 59); slash(15, '#8c0c10', 60); slash(9, '#d0706a', 60); slash(6, '#3a0003', 60); slash(2.5, '#0d0000', 60);
+    for (let i = 0; i < 22; i++) { const x = 22 + i * 4; blot(g, x, 82 - i * 2.1 + Math.random() * 6 - 8, 1.6, '#7a0a0cdd'); }
   }),
-  bruise: decal((g) => { for (let i = 0; i < 9; i++) blot(g, 45 + Math.random() * 38, 45 + Math.random() * 38, 24, '#45105030'); })
+  bruise: decal((g) => {
+    for (let i = 0; i < 9; i++) blot(g, 45 + Math.random() * 38, 45 + Math.random() * 38, 24, ['#45105030', '#20205030', '#6a101830', '#7a701820'][i % 4]);
+    for (let i = 0; i < 60; i++) blot(g, 40 + Math.random() * 48, 40 + Math.random() * 48, 1.2, '#70081060');
+  })
 };
 const skinRay = new THREE.Raycaster();
 let frameNo = 0;
@@ -3036,14 +3110,21 @@ function jolt(person, part, point, dir, power) {
   }
   for (const [name, weight] of Object.entries(JOLT[part] || {})) {
     const f = person.flinch[name] ||= { o: new THREE.Vector3(), v: new THREE.Vector3() };
-    f.v.addScaledVector(dir, power * weight * 1.5).clampLength(0, 6);
+    f.v.addScaledVector(dir, power * weight * 3.2).clampLength(0, 11);
+  }
+}
+function stagger(person, dir, power) { // the whole upper body rocks with the blow
+  for (const name of Object.keys(person.j || {})) {
+    if (/foot|feet|ankle|knee|toe/i.test(name)) continue;
+    const f = person.flinch[name] ||= { o: new THREE.Vector3(), v: new THREE.Vector3() };
+    f.v.addScaledVector(dir, power * 0.8).clampLength(0, 11);
   }
 }
 function applyJolt(person, j, dt) {
   for (const [name, f] of Object.entries(person.flinch)) {
     for (let t = dt; t > 0; t -= 1 / 120) {
       const h = Math.min(t, 1 / 120);
-      f.v.addScaledVector(f.o, -110 * h).multiplyScalar(Math.exp(-7 * h));
+      f.v.addScaledVector(f.o, -110 * h).multiplyScalar(Math.exp(-5 * h));
       f.o.addScaledVector(f.v, h);
     }
     j[name].add(f.o);
@@ -3063,6 +3144,7 @@ function applyHit(person, h) {
   sound('hit', point);
   person.hit = { point, dir };
   jolt(person, h.part, point, dir, Math.min(3.5, h.power || 1));
+  if (!person.ragdoll) stagger(person, dir, Math.min(3.5, h.power || 1));
   addWound(person, point, dir, h.blunt ? 'bruise' : h.cut ? 'cut' : 'hole');
   if (person.ragdoll) return;
   if (person !== me && !person.spot) return;
@@ -3165,6 +3247,7 @@ function equip(i) {
   equipped = i;
   held?.removeFromParent();
   held = holdWeapon(i);
+  pinOut = false;
   me.body.limbs[1].hand.add(held);
   twoHanded = false;
   ammo = WEAPONS[i].mag || 0;
@@ -3592,7 +3675,7 @@ function receive(m) {
     return;
   }
   if (m?.t === 'drop') {
-    if (typeof m.item === 'string' && WEAPONS[m.w]?.length && nums(m.p, 3) && nums(m.q, 4) && nums(m.v, 3)) spawnItem(m.item, m.w, m.p, m.q, m.v);
+    if (typeof m.item === 'string' && WEAPONS[m.w]?.length && nums(m.p, 3) && nums(m.q, 4) && nums(m.v, 3)) { spawnItem(m.item, m.w, m.p, m.q, m.v); arm(m); }
     return;
   }
   if (m?.t === 'pick') return removeItem(m.item);
@@ -4317,6 +4400,60 @@ function inPlane(d) {
 }
 setMe(0);
 const clock = new THREE.Clock();
+// ---------- Working scopes: a zoomed camera shown in the eyepiece, zeroed on where the bullet lands ----------
+const SCOPES = { Rifle: [-0.0108, 0.108, 9], Sniper: [-0.0408, 0.108, 4.5], LMG: [-0.0125, 0.112, 10], Carbine: [-0.0125, 0.112, 11] }; // [rear end, height, field of view]
+const scopeView = new THREE.WebGLRenderTarget(384, 384), scopeCam = new THREE.PerspectiveCamera(8, 1, 0.9, 1200);
+const lens = new THREE.Mesh(new THREE.CircleGeometry(0.021, 40), new THREE.MeshBasicMaterial({ map: scopeView.texture }));
+const ink = new THREE.MeshBasicMaterial({ color: 0x050505 }), dot = new THREE.MeshBasicMaterial({ color: 0xff2010 });
+for (const [w, h, x, y] of [[0.015, 0.0004, -0.0125, 0], [0.015, 0.0004, 0.0125, 0], [0.0004, 0.015, 0, -0.0125], [0.0004, 0.015, 0, 0.0125], [0.008, 0.0002, 0, 0], [0.0002, 0.008, 0, 0]]) mesh(new THREE.PlaneGeometry(w, h), ink, lens, x, y, 0.0003);
+mesh(new THREE.CircleGeometry(0.00045, 12), dot, lens, 0, 0, 0.0005);
+mesh(new THREE.RingGeometry(0.0205, 0.0235, 40), ink, lens, 0, 0, 0.0006);
+function updateScope() {
+  const scope = held && SCOPES[WEAPONS[equipped]?.name];
+  if (!scope) return void lens.removeFromParent();
+  const [rear, up, fov] = scope, w = WEAPONS[equipped];
+  if (lens.parent !== held) { held.add(lens); lens.position.set(0, up, -rear); }
+  held.updateMatrixWorld(true);
+  const eye = camera.getWorldPosition(new THREE.Vector3());
+  if (eye.distanceTo(lens.getWorldPosition(new THREE.Vector3())) > 0.5) return;
+  const q = held.getWorldQuaternion(new THREE.Quaternion()), [forward, high] = MUZZLE[w.name];
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(q), target = held.localToWorld(new THREE.Vector3(0, high, -forward)).addScaledVector(dir, 40);
+  target.y -= 4.9 * (40 / SPEED[w.name.toLowerCase()]) ** 2; // bullet drop at 40 m
+  scopeCam.fov = fov; scopeCam.updateProjectionMatrix();
+  scopeCam.position.copy(held.localToWorld(new THREE.Vector3(0, up, -0.1)));
+  scopeCam.up.set(0, 1, 0).applyQuaternion(q);
+  scopeCam.lookAt(target);
+  const xr = renderer.xr.enabled, old = renderer.getRenderTarget();
+  lens.visible = false; renderer.xr.enabled = false;
+  renderer.setRenderTarget(scopeView); renderer.render(scene, scopeCam);
+  renderer.setRenderTarget(old); renderer.xr.enabled = xr; lens.visible = true;
+}
+// ---------- Gore: walk through a pool and you track bloody boot prints ----------
+const soleMat = decal((g) => {
+  blot(g, 64, 42, 20, '#5a0306d0'); blot(g, 64, 94, 15, '#5a0306d0');
+  g.globalCompositeOperation = 'destination-out';
+  for (let y = 24; y < 112; y += 11) g.fillRect(36, y, 56, 3);
+});
+const prints = Array.from({ length: 80 }, () => mesh(new THREE.PlaneGeometry(0.2, 0.3).rotateX(-Math.PI / 2), soleMat.clone(), scene, 0, -50, 0));
+let nextPrint = 0;
+function footprints() {
+  for (const person of [me, ...others.values()]) {
+    const c = person.j?.chest;
+    if (!c || person.ragdoll) continue;
+    if (stains.some((st) => st.scale.x > 0.25 && Math.abs(st.position.y - (floorAt(c.x, c.z, c.y - 1.2) ?? -99)) < 0.2 && Math.hypot(st.position.x - c.x, st.position.z - c.z) < st.scale.x * 0.45)) { person.inked = 12; person.last = c.clone(); continue; }
+    if (!(person.inked > 0)) continue;
+    const dx = c.x - person.last.x, dz = c.z - person.last.z, d = Math.hypot(dx, dz);
+    if (d < 0.42) continue;
+    person.last.copy(c);
+    const f = floorAt(c.x, c.z, c.y - 1.2);
+    if (f === null || d > 2) continue;
+    const side = person.inked-- % 2 ? 0.11 : -0.11, m = prints[nextPrint++ % prints.length];
+    m.position.set(c.x - dz / d * side, f + 0.016, c.z + dx / d * side);
+    m.rotation.y = Math.atan2(-dx, -dz);
+    m.material.opacity = Math.min(1, person.inked / 9);
+  }
+}
+renderer.shadowMap.autoUpdate = false; // shadows every third frame: much cheaper
 renderer.setAnimationLoop(() => {
   frameNo++;
   if (woundQueue.length) placeWound(...woundQueue.shift());
@@ -4355,6 +4492,10 @@ renderer.setAnimationLoop(() => {
   updateItems(dt);
   updateParticles(dt);
   drawHud();
+  pullPin();
+  footprints();
+  if (frameNo % 3 === 0) renderer.shadowMap.needsUpdate = true;
+  updateScope();
   sendTimer -= dt;
   if (sendTimer <= 0 && peer) {
     sendTimer = 1 / 20;
