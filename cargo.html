@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 13</small>
+  <b>Cargo Chaos VR</b> <small>version 14</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -327,6 +327,17 @@ function weaponShapes(kind) {
     path('steel', [[0.5, 0.115], [0.5, 0.14]], 0.005, [0.06, 0.075]);
     for (let k = 0; k < 8; k++) cyl('tape', 0.0185, -0.08 + k * 0.016, -0.067 + k * 0.016, 0);
   }
+  if (kind === 'Grenade') {
+    add('tan', [[-0.045, 0.012], [-0.032, 0.029], [0, 0.036], [0.032, 0.029], [0.045, 0.012]].map(([f, w]) => ring(f, 0, w, w)), 32);
+    for (const f of [-0.022, 0, 0.022]) cyl('black', 0.0355, f - 0.0015, f + 0.0015, 0);
+    cyl('gunMetal', 0.014, 0.04, 0.062, 0);
+    path('steel', [[0.062, 0.008], [0.04, 0.038], [-0.01, 0.042]], 0.007, 0.002);
+    path('brass', [[0.055, -0.012], [0.07, -0.025], [0.058, -0.035]], 0.002);
+  } else if (kind === 'Molotov') {
+    add('brass', [[-0.09, 0.028], [-0.082, 0.034], [0.05, 0.034], [0.085, 0.015], [0.14, 0.013]].map(([f, w]) => ring(f, 0, w, w)), 32);
+    cyl('tape', 0.0348, -0.04, 0.025, 0);
+    path('redShell', [[0.135, 0], [0.165, 0.012], [0.19, -0.006]], [0.012, 0.009, 0.003]);
+  }
   return out;
 }
 
@@ -412,7 +423,7 @@ function makeGrips() {
       g.leftThumb = [[-0.3, 0.55, -0.78], [-0.2, 0.15, -0.97]];
     }
   }
-  for (const [name, r, middle] of [['Knife', 0.0168, -0.01], ['Machete', 0.015, -0.01], ['Baseball bat', 0.0153, 0.01], ['Katana', 0.0165, -0.03], ['Fire axe', 0.017, 0]]) {
+  for (const [name, r, middle] of [['Knife', 0.0168, -0.01], ['Machete', 0.015, -0.01], ['Baseball bat', 0.0153, 0.01], ['Katana', 0.0165, -0.03], ['Fire axe', 0.017, 0], ['Grenade', 0.03, 0], ['Molotov', 0.02, 0]]) {
     const centre = [-(r + 0.0122), 0, -0.045];
     const at = plus(centre, BLADE, -middle);
     const fingers = wrap(rodShape(centre, BLADE, r));
@@ -621,7 +632,7 @@ function profile(z) {
   const a = HULL[i - 1], b = HULL[i], t = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0])));
   return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
-const WIDE = 1.75, seats = [];
+const WIDE = 1.35, seats = [];
 const onHull = (deg, z, out = 0) => {
   const [r, cy] = profile(z), a = deg * Math.PI / 180;
   return [Math.cos(a) * (r + out) * WIDE, cy + Math.sin(a) * (r + out), z];
@@ -633,6 +644,7 @@ const windows = [];
 for (const z of [-10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5, 16.5, 19.5, 22.5, 28.5, 31.5, 34.5, 37.5]) for (const t of [[-16, 16], [164, 196]]) windows.push({ t, z: [z - 0.8, z + 0.8], side: true });
 for (const t of [[2, 50], [50, 90], [90, 130], [130, 178]]) windows.push({ t, z: [-22.6, -16.3] });
 for (const t of [[0, 42], [138, 180]]) windows.push({ t, z: [-16.1, -14.4] });
+for (const t of [[-34, -14], [194, 214]]) windows.push({ t, z: [-16, -14.2] });
 const exitHole = (y, z) => Math.abs(z - 26) < 0.6 && y > -0.1 && y < 2.3;
 const windowAt = (deg, z) => windows.find((w) => z > w.z[0] && z < w.z[1] && deg > w.t[0] && deg < w.t[1]);
 const tailOpening = (y, z) => z > 42 && z < 47 && y < 2.7;
@@ -665,7 +677,7 @@ function shell(out, material, inside) {
   for (const z of list) for (let i = 0; i <= N; i++) { pos.push(...onHull(i * 5 - 90, z, out)); uv.push(i * 5 / 30, z / 1.5); }
   for (let r = 0; r + 1 < list.length; r++) for (let i = 0; i < N; i++) {
     const z = (list[r] + list[r + 1]) / 2, deg = i * 5 - 87.5, y = onHull(deg, z)[1];
-    if (windowAt(deg, z) || tailOpening(y, z) || exitHole(y, z) || (inside && y < -0.1)) continue;
+    if (windowAt(deg, z) || tailOpening(y, z) || exitHole(y, z) || (inside && y < -0.1 && z > -12)) continue;
     const a = r * (N + 1) + i, b = a + N + 1;
     index.push(a, a + 1, b, a + 1, b + 1, b);
   }
@@ -778,23 +790,23 @@ for (let z = -10.5; z <= 10.5; z += 3) for (const deg of [62, 118]) {
 }
 
 // ----- floor, rollers and tie-down rings -----
-solid(box(9.6, 0.18, 54.6, floorMat, 0, -0.09, 14.7));
+solid(box(7.6, 0.18, 54, floorMat, 0, -0.09, 15));
 for (const x of [-0.75, 0.75]) {
   round(0.16, 0.015, 53, metal, x, 0.004, 15, 0.006);
   for (let z = -11; z < 42; z += 1) mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 10), metal, scene, x, -0.015, z).rotation.z = Math.PI / 2;
 }
 for (const x of [-2, 2]) for (let z = -5.5; z < 42; z += 1.5) mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 16), metal, scene, x, 0.012, z).rotation.x = Math.PI / 2;
-for (const x of [-3.9, 3.9]) box(0.07, 0.012, 53, hazard, x, 0.006, 15);
+for (const x of [-3, 3]) box(0.07, 0.012, 53, hazard, x, 0.006, 15);
 
 // ----- folding troop seats with red webbing -----
 for (const s of [-1, 1]) for (const [from, to] of [[-4.6, 23.4], [28.6, 39]]) {
-  for (const [x, y] of [[4.22, 0.42], [4.72, 0.42], [4.82, 1.22]]) bar([[s * x, y, from], [s * x, y, to]], 0.035, metal, 2);
+  for (const [x, y] of [[3.02, 0.42], [3.52, 0.42], [3.62, 1.22]]) bar([[s * x, y, from], [s * x, y, to]], 0.035, metal, 2);
   for (let z = from + 0.4; z < to - 0.3; z += 0.72) {
-    seats.push([s * 4.45, 0.49, z]);
-    round(0.5, 0.11, 0.66, webbing, s * 4.47, 0.47, z, 0.05);
-    for (let k = 0; k < 3; k++) round(0.09, 0.2, 0.64, webbing, s * (4.73 + k * 0.035), 0.66 + k * 0.22, z, 0.04);
-    for (const d of [-0.2, 0.2]) bar([[s * 4.8, 1.22, z + d], [s * 4.66, 0.8, z + d], [s * 4.35, 0.54, z + d * 0.4]], 0.016, black, 12);
-    bar([[s * 4.3, 0, z - 0.33], [s * 4.25, 0.42, z - 0.33]], 0.025, metal, 2);
+    seats.push([s * 3.25, 0.49, z]);
+    round(0.5, 0.11, 0.66, webbing, s * 3.27, 0.47, z, 0.05);
+    for (let k = 0; k < 3; k++) round(0.09, 0.2, 0.64, webbing, s * (3.53 + k * 0.035), 0.66 + k * 0.22, z, 0.04);
+    for (const d of [-0.2, 0.2]) bar([[s * 3.6, 1.22, z + d], [s * 3.46, 0.8, z + d], [s * 3.15, 0.54, z + d * 0.4]], 0.016, black, 12);
+    bar([[s * 3.1, 0, z - 0.33], [s * 3.05, 0.42, z - 0.33]], 0.025, metal, 2);
   }
 }
 
@@ -820,12 +832,29 @@ for (const x of [-2.36, -0.64]) {
   const shape = new THREE.Shape(), a = Math.asin(-1.95 / 3.3), b = Math.asin(0.22 / 3.3), w = 3.3 * WIDE;
   shape.absellipse(0, 1.9, w, 3.3, a, b, false);
   shape.absellipse(0, 1.9, w, 3.3, Math.PI - b, Math.PI - a, false);
+  shape.holes.push(new THREE.Path([[0.6, -0.02], [1.9, -0.02], [1.9, 2], [0.6, 2]].map((p) => new THREE.Vector2(...p))));
   solid(mesh(new THREE.ShapeGeometry(shape, 24), mat(liningTex, 0.8, 0.1), scene, 0, 0, -12.06)).material.side = THREE.DoubleSide;
 }
-for (const x of [0.4, 1.9]) { round(0.9, 1.5, 0.05, metal, x, 0.95, -12, 0.08); round(0.04, 0.22, 0.04, black, x + 0.3, 0.95, -11.96, 0.015); }
+for (const x of [0.56, 1.94]) round(0.08, 2, 0.12, metal, x, 1, -12, 0.03);
+{
+  const rug = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('#6e2630', (g) => speckle(g, 9000, ['#00000050', '#e8c07a40']), 3) });
+  const timber = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.6 });
+  const linen = new THREE.MeshStandardMaterial({ color: 0xe9e2d2, roughness: 0.95 }), blanket = new THREE.MeshStandardMaterial({ color: 0x35517a, roughness: 0.95 });
+  round(3.8, 0.1, 3.7, rug, 0, -0.85, -15.15, 0.01);
+  for (let i = 0; i < 4; i++) round(1.3, 0.08, 0.36, timber, 1.25, -0.04 - i * 0.2, -12.2 - i * 0.36, 0.02);
+  round(1, 0.22, 2.1, timber, -0.95, -0.69, -15, 0.05); round(0.92, 0.2, 2, linen, -0.95, -0.5, -15, 0.09);
+  round(0.96, 0.1, 1.3, blanket, -0.95, -0.38, -14.7, 0.05); round(0.7, 0.14, 0.4, linen, -0.95, -0.34, -15.72, 0.07);
+  for (const x of [0.35, 1.45]) round(0.06, 1.8, 0.34, timber, x, 0.1, -16.6, 0.02);
+  for (let k = 0; k < 4; k++) {
+    round(1.1, 0.05, 0.34, timber, 0.9, -0.74 + k * 0.55, -16.6, 0.015);
+    if (k < 3) for (let i = 0; i < 11; i++) round(0.07, 0.3 + (i % 3) * 0.05, 0.24, [webbing, blanket, hazard, linen, black][(i + k) % 5], 0.45 + i * 0.09, -0.55 + k * 0.55, -16.58, 0.012);
+  }
+  seats.push([-0.95, -0.31, -15]);
+  const glow = new THREE.PointLight(0xffc27a, 6, 6); glow.position.set(0, 1.5, -14.5); scene.add(glow);
+}
 
 // ----- flight deck -----
-for (const [w, from, to] of [[9.8, -15.2, -12], [9.2, -16.8, -15.2], [6.4, -18.1, -16.8]]) solid(box(w, 0.16, to - from, floorMat, 0, 2.12, (from + to) / 2));
+for (const [w, from, to] of [[7.5, -15.2, -12], [7, -16.8, -15.2], [4.9, -18.1, -16.8]]) solid(box(w, 0.16, to - from, floorMat, 0, 2.12, (from + to) / 2));
 const dial = (kind) => new THREE.MeshBasicMaterial({ map: texture('#0b0d10', (g) => {
   g.strokeStyle = '#cfd6dd'; g.lineWidth = 3;
   for (let i = 0; i < 30; i++) { const a = i / 30 * 6.283, r = i % 5 ? 104 : 90; g.beginPath(); g.moveTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.lineTo(128 + Math.cos(a) * 114, 128 + Math.sin(a) * 114); g.stroke(); }
@@ -925,9 +954,9 @@ for (const z of [-16.3]) bar(arc(z, 2, 178, 0.02, 5), 0.035, black, 40);
 
 // ----- rear ramp: lifts shut when the plane moves -----
 const rampPivot = moving(0, 0, 42);
-const ramp = solid(box(8.4, 0.14, Math.hypot(6, 1.5), floorMat, 0, -0.82, 3, rampPivot));
+const ramp = solid(box(6.4, 0.14, Math.hypot(6, 1.5), floorMat, 0, -0.82, 3, rampPivot));
 ramp.rotation.x = Math.atan2(1.5, 6);
-for (const s of [-1, 1]) bar([[s * 2.95, 0.02, 0], [s * 2.95, -1.45, 6]], 0.08, metal, 2, rampPivot);
+for (const s of [-1, 1]) bar([[s * 2.7, 0.02, 0], [s * 2.7, -1.45, 6]], 0.08, metal, 2, rampPivot);
 const rearWall = moving(0, 0, 42.02);
 rearWall.visible = false;
 { // a round bulkhead filling the back of the hold
@@ -943,7 +972,7 @@ rearWall.scale.x = WIDE;
 const chrome = new THREE.MeshStandardMaterial({ color: 0xe6ebf0, metalness: 0.9, roughness: 0.14 });
 chrome.envMap = texture('#667', (g) => { const k = g.createLinearGradient(0, 0, 0, 256); [[0, '#2b2f6b'], [0.4, '#ffd0a0'], [0.55, '#fff'], [1, '#222630']].forEach(([a, c]) => k.addColorStop(a, c)); g.fillStyle = k; g.fillRect(0, 0, 256, 256); });
 chrome.envMap.mapping = THREE.EquirectangularReflectionMapping;
-for (let x = -4.8; x <= 4.81; x += 0.32) round(0.11, 0.022, 53, chrome, x, 0.002, 15.4, 0.01);
+for (let x = -3.52; x <= 3.53; x += 0.32) round(0.11, 0.022, 53, chrome, x, 0.002, 15.4, 0.01);
 const sign = (lines, bg, fg, w, h, x, y, z, ry, parent = scene) => {
   const m = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ roughness: 0.7, map: texture(bg, (g) => {
     g.strokeStyle = g.fillStyle = fg; g.lineWidth = 8; g.strokeRect(10, 10, 236, 236); g.textAlign = 'center';
@@ -962,7 +991,7 @@ for (const [x, z, c] of crates) {
   }
 }
 [['LOOSE ITEMS', 'KILL', 'STRAP IT DOWN'], ['JUMP DOOR', 'CHECK STATIC LINE', 'THEN GO'], ['EARS ON', 'HEARING PROTECTION', 'REQUIRED'], ['NO SMOKING', 'OXYGEN IN USE']].forEach((t, i) => {
-  for (const s of [-1, 1]) sign(t, i % 2 ? '#d9b52c' : '#e8dcc0', '#1c2a44', 1.1, 1.1, s * 4.75, 2.55, -3 + i * 9 + (s > 0 ? 3 : 0), -s * Math.PI / 2);
+  for (const s of [-1, 1]) sign(t, i % 2 ? '#d9b52c' : '#e8dcc0', '#1c2a44', 1.1, 1.1, s * 3.75, 2.55, -3 + i * 9 + (s > 0 ? 3 : 0), -s * Math.PI / 2);
 });
 for (const s of [-1, 1]) for (const [deg, rad] of [[44, 0.05], [51, 0.03], [64, 0.07], [69, 0.025]]) {
   bar(Array.from({ length: 53 }, (_, k) => onHull(s > 0 ? deg : 180 - deg, -11 + k, -0.15 - (k % 3) * 0.03)), rad, deg % 2 ? black : chrome, 150);
@@ -973,9 +1002,9 @@ const carpet = new THREE.MeshStandardMaterial({ roughness: 1, map: texture('#3a2
 round(6, 0.02, 4.6, carpet, 0, 2.21, -14.5, 0.008);
 const knobs = [black, chrome, hazard, new THREE.MeshBasicMaterial({ color: 0x49ff8a }), new THREE.MeshBasicMaterial({ color: 0xffa030 })];
 for (const s of [-1, 1]) {
-  round(0.7, 0.75, 2.4, black, s * 2.6, 2.6, -15.4, 0.1);
-  for (let i = 0; i < 70; i++) mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.05, 12), knobs[(i * 7) % 5], scene, s * (2.36 + (i % 5) * 0.11), 3, -16.45 + Math.floor(i / 5) * 0.16);
-  for (let k = 0; k < 6; k++) bar([[s * 2.9, 2.3 + k * 0.1, -12.2], [s * (3.2 + (k % 2) * 0.15), 3 + k * 0.16, -14], [s * 2.8, 2.9 + k * 0.05, -16]], 0.018 + (k % 3) * 0.012, [black, webbing, hazard, chrome][k % 4], 32);
+  round(0.7, 0.75, 2.4, black, s * 2.1, 2.6, -15.4, 0.1);
+  for (let i = 0; i < 70; i++) mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.05, 12), knobs[(i * 7) % 5], scene, s * (1.86 + (i % 5) * 0.11), 3, -16.45 + Math.floor(i / 5) * 0.16);
+  for (let k = 0; k < 6; k++) bar([[s * 2.2, 2.3 + k * 0.1, -12.2], [s * (2.45 + (k % 2) * 0.12), 3 + k * 0.16, -14], [s * 2.15, 2.9 + k * 0.05, -16]], 0.018 + (k % 3) * 0.012, [black, webbing, hazard, chrome][k % 4], 32);
 }
 for (let k = 0; k < 5; k++) { bar([[-1.39 + k * 0.12, 3.05, -15.34], [-1.39 + k * 0.12, 3.6, -15.3]], 0.022, black, 4); round(0.1, 0.05, 0.5, webbing, -1.35 + k * 0.1, 2.76, -15.75, 0.02); }
 
@@ -998,7 +1027,7 @@ function button(x, y, z, press, axis, r = 0.09, off = red, label = '') {
   return cap;
 }
 let doorOpen = false;
-button(4.6, 1.25, 41.7, () => { doorOpen = !doorOpen; sendDoors(); }, [0, 0, -1], 0.09, red, 'BAY DOOR');
+button(3.4, 1.25, 41.7, () => { doorOpen = !doorOpen; sendDoors(); }, [0, 0, -1], 0.09, red, 'BAY DOOR');
 let cabOpen = false;
 const cabDoor = moving(0, 0, 0);
 round(1.4, 2.1, 0.08, metal, -1.5, 3.17, -12, 0.05, cabDoor);
@@ -1028,7 +1057,7 @@ const exits = [-1, 1].map((s) => {
   round(0.06, 0.38, 0.28, glass, ...at(1.62, 26, 0.11), 0.03, door);
   round(0.06, 0.09, 0.34, metal, ...at(1.12, 25.75, 0.14), 0.025, door);
   const e = { s, g: door, open: false, v: null };
-  button(s * 5.4, 1.25, 24.9, () => { e.open = !e.open; sendDoors(); }, [-s, 0, 0], 0.09, red, 'EXIT');
+  button(s * 4.1, 1.25, 24.9, () => { e.open = !e.open; sendDoors(); }, [-s, 0, 0], 0.09, red, 'EXIT');
   return e;
 });
 for (const s of [-1, 1]) bar([-15, -5, 5, 15, 25, 35, 42].map((z) => onHull(s > 0 ? 22 : 158, z, 0.11)), 0.07, mat(null, 0.4, 0.3, 0x14365c), 40);
@@ -1043,7 +1072,8 @@ for (let z = -11.25; z < 41; z += 1.5) if (Math.abs(z - 26) > 1) for (const [a, 
 const hose = [0x2b6a3a, 0xc9a227, 0x2a5fa8, 0x111111].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4 }));
 for (const s of [-1, 1]) {
   const wall = (deg, z, out) => onHull(s > 0 ? deg : 180 - deg, z, -out);
-  [[34, 0.07], [39, 0.04], [57, 0.1], [-22, 0.05]].forEach(([deg, r], i) => bar(Array.from({ length: 27 }, (_, k) => wall(deg, -11 + k * 2, 0.16)), r, i === 2 ? metal : hose[i], 80));
+  [[34, 0.07], [39, 0.04], [57, 0.1]].forEach(([deg, r], i) => bar(Array.from({ length: 27 }, (_, k) => wall(deg, -11 + k * 2, 0.16)), r, i === 2 ? metal : hose[i], 80));
+  for (const [a, b] of [[-11, 24.6], [27.4, 41]]) bar(Array.from({ length: 20 }, (_, k) => wall(-22, a + (b - a) * k / 19, 0.16)), 0.05, hose[3], 60);
   hose.forEach((m, i) => bar(Array.from({ length: 53 }, (_, k) => wall(22 + i * 1.6, -11 + k, 0.14 + (k % 2) * 0.07)), 0.016, m, 160));
   for (let z = -9; z < 40; z += 6) {
     const p = wall(27, z, 0.2), q = wall(27, z + 3, 0.2);
@@ -1056,9 +1086,9 @@ for (const s of [-1, 1]) {
 }
 for (const x of [-1, -0.8, 0.8, 1]) bar(Array.from({ length: 27 }, (_, k) => [x, 4.98 - (k % 2) * 0.07, -11 + k * 2]), 0.035, hose[Math.abs(x) === 1 ? 3 : 1], 110);
 { // rounded belly, curved side rails and grip ribs; the top stays flat
-  smooth(paint, [0, 1.5, 3, 4.5, 6].map((z) => ({ c: [0, -0.45 - z / 4, z], a: [4.2, 0, 0], b: [0, 0.3, 0] })), 48, rampPivot);
-  for (const x of [-4.2, 4.2]) bar([[x, 0, 0], [x, -0.75, 3], [x, -1.45, 5.8], [x * 0.9, -1.5, 6.1]], 0.13, metal, 32, rampPivot);
-  for (let z = 0.4; z < 6; z += 0.5) bar([[-4, -z / 4 + 0.01, z], [4, -z / 4 + 0.01, z]], 0.018, metal, 4, rampPivot);
+  smooth(paint, [0, 1.5, 3, 4.5, 6].map((z) => ({ c: [0, -0.45 - z / 4, z], a: [3.2, 0, 0], b: [0, 0.3, 0] })), 48, rampPivot);
+  for (const x of [-3.2, 3.2]) bar([[x, 0, 0], [x, -0.75, 3], [x, -1.45, 5.8], [x * 0.9, -1.5, 6.1]], 0.13, metal, 32, rampPivot);
+  for (let z = 0.4; z < 6; z += 0.5) bar([[-3, -z / 4 + 0.01, z], [3, -z / 4 + 0.01, z]], 0.018, metal, 4, rampPivot);
 }
 const JET = null;
 // The model supplies wings, engines, props, tail and gear around the walkable hull
@@ -1182,22 +1212,22 @@ scene.add(planeRoot);
 
 // ---------- Where you can stand (feet = how high you are now, so you can jump onto things) ----------
 function floorAt(x, z, feet = 0) {
+  if (feet < 1.2 && z < -12 && z > -17 && Math.abs(x) < 2.2) return z > -12.5 && (x < 0.6 || x > 1.9) ? null : -0.8 * Math.min(1, (-12 - z) / 1.4);
   const ax = Math.abs(x);
-  if (flying() && (z >= 48 || ax >= 6.1 || z <= -25)) return null;
+  if (flying() && (z >= 48 || ax >= 4.9 || z <= -25)) return null;
   if (feet > 1.5 && z > -12.25 && z < -11.75 && (!cabOpen || x < -2.2 || x > -0.8)) return null;
-  for (const e of exits) if (e.open && x * e.s > 4.2 && x * e.s < 7.3 && Math.abs(z - 26) < 0.55) return flying() ? feet : x * e.s < 5.8 ? 0 : -1.5;
-  if (ax < 4.2 && z >= 42 && z <= 48) {
+  for (const e of exits) if (e.open && x * e.s > 3.1 && x * e.s < 6 && Math.abs(z - 26) < 0.55) return flying() ? feet : x * e.s < 4.5 ? 0 : -1.5;
+  if (ax < 3.2 && z >= 42 && z <= 48) {
     if (closed > 0.5) return z > 42.3 && feet < -0.5 ? -1.5 : null;
     return flying() && z > 47.4 ? null : -1.5 * (z - 42) / 6;
   }
-  if (ax < (z < -12 ? 4.35 : 5.5) && z >= -16.9 && z < 42) {
+  if (ax < (z < -12 ? 3.5 : 4.3) && z >= -16.9 && z < 42) {
     for (const [cx, cz, c] of crates) if (Math.abs(x - cx) < c / 2 + 0.14 && Math.abs(z - cz) < c / 2 + 0.14) return feet >= c - 0.22 ? c : null;
     if (z < -12) return ax < 0.4 && z < -16 ? null : 2.2;
     if (x > -2.36 && x < -0.64 && z < -7) return 2.2 * (-7 - z) / 5;
     return 0;
   }
-  if (ax < 6.1 && z > -21 && z < 42) return null;
-  if (ax >= 100 || Math.abs(z) >= 100) return null;
+  if (ax < 4.9 && z > -21 && z < 42) return null;
   const c = Math.cos(flight.yaw), n = Math.sin(flight.yaw);
   return cityHit(flight.x + x * c + z * n, -1, flight.z - x * n + z * c) ? null : -1.5;
 }
@@ -2039,7 +2069,9 @@ const WEAPONS = [
   { name: 'Sniper', gun: true, dmg: 75, mag: 5, rate: 1.3, reload: 2.6, pellets: 1, spread: 0.001, length: 0.95 },
   { name: 'Revolver', gun: true, dmg: 45, mag: 6, rate: 0.45, reload: 2, pellets: 1, spread: 0.006, length: 0.26 },
   { name: 'Katana', dmg: 55, length: 0.75 },
-  { name: 'Fire axe', dmg: 60, length: 0.62 }
+  { name: 'Fire axe', dmg: 60, length: 0.62 },
+  { name: 'Grenade', dmg: 10, length: 0.1, blunt: true, bomb: 'blast' },
+  { name: 'Molotov', dmg: 10, length: 0.25, blunt: true, bomb: 'fire' }
 ];
 const std = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const steel = std(0xb9c0c8, 0.22, 0.95), gunMetal = std(0x1d1f22, 0.34, 0.85), polymer = std(0x17181a, 0.72, 0.1),
@@ -2254,10 +2286,40 @@ function bumpItem(item, obstacles) {
   }
   return touched;
 }
+const breaches = [], fires = [];
+function explode(p, molotov) {
+  sound('shotgun', p); sound('glass', p);
+  for (let i = 0; i < 90; i++) flames.emit(p.clone(), scatter(molotov ? 1.5 : 4), { life: 0.3 + Math.random() * 0.7, size: 0.2 + Math.random() * 0.3, color: [1, 0.45, 0.1], gravity: -1 });
+  camera.getWorldPosition(head);
+  const d = Math.hypot(p.x - head.x, p.z - head.z);
+  if (molotov) return void fires.push({ p: p.clone(), t: 7 });
+  if (d < 5 && !me.ragdoll && me.safe <= 0) me.hp = Math.max(0, me.hp - 120 * (1 - d / 5));
+  const side = Math.sign(p.x) || 1;
+  if (Math.abs(p.x) < 4.8 && p.z > -12 && p.z < 42) { // blow a hole in the nearest wall
+    const at = new THREE.Vector3(side * 4.3, Math.max(1.2, p.y + 0.8), p.z);
+    tear(at, 1.6);
+    breaches.push([side * 4.4, p.z, 4.5, at.y]);
+    damaged = true;
+  }
+}
+function burn(dt) {
+  camera.getWorldPosition(head);
+  for (const f of fires) {
+    f.t -= dt;
+    for (let i = 0; i < 3; i++) flames.emit(f.p.clone().add(scatter(0.9).setY(0)), new THREE.Vector3(0, 1 + Math.random(), 0), { life: 0.5, size: 0.18, color: [1, 0.4, 0.05], gravity: -1 });
+    if (f.t > 0 && !me.ragdoll && Math.hypot(f.p.x - head.x, f.p.z - head.z) < 1.3) me.hp = Math.max(0, me.hp - 18 * dt);
+  }
+  while (fires[0]?.t <= 0) fires.shift();
+}
 function updateItems(dt) {
   if (!items.length) return;
   const obstacles = capsules();
-  for (const item of items) {
+  for (const item of [...items]) {
+    const bomb = WEAPONS[item.w].bomb;
+    if (bomb) {
+      item.fuse ??= 3;
+      if ((item.fuse -= dt) <= 0 || (bomb === 'fire' && item.hit)) { removeItem(item.id); explode(item.m.position.clone(), bomb === 'fire'); continue; }
+    }
     bumpItem(item, obstacles);
     if (item.resting) continue;
     const p = item.m.position, before = p.clone();
@@ -2267,7 +2329,7 @@ function updateItems(dt) {
     if (f === null || f - before.y > 0.4) { p.x = before.x; p.z = before.z; item.v.x = item.v.z = 0; f = floorAt(p.x, p.z, p.y); }
     item.m.rotateX(item.v.length() * dt * 0.6);
     if (f !== null && p.y <= f + 0.025) {
-      p.y = f + 0.025;
+      p.y = f + 0.025; item.hit = true;
       if (item.v.y < -1.2) { item.v.y *= -0.25; item.v.x *= 0.5; item.v.z *= 0.5; sound('click', p); }
       else {
         item.resting = true;
@@ -2308,7 +2370,7 @@ function dropWeapon() {
   held.updateMatrixWorld(true);
   const m = { t: 'drop', item: myNumber + '-' + (nextItem++) + '-' + Math.random().toString(36).slice(2, 6), w: equipped,
     p: held.getWorldPosition(new THREE.Vector3()).toArray(), q: held.getWorldQuaternion(new THREE.Quaternion()).toArray(),
-    v: handVelocity.clone().clampLength(0, 6).toArray() };
+    v: handVelocity.clone().multiplyScalar(WEAPONS[equipped].bomb ? 1.8 : 1).clampLength(0, WEAPONS[equipped].bomb ? 14 : 6).toArray() };
   spawnItem(m.item, m.w, m.p, m.q, m.v);
   send(m);
   equip(0);
@@ -2898,9 +2960,9 @@ function drawMenu() {
   g.font = 'bold 30px sans-serif';
   WEAPONS.forEach((w, i) => {
     g.fillStyle = i === hover ? '#2f6fd0' : i === equipped ? '#274a33' : '#202a38';
-    g.fillRect(8, i * 37 + 2, 368, 34);
+    g.fillRect(8, i * 32 + 1, 368, 30);
     g.fillStyle = '#fff';
-    g.fillText(w.name, 24, i * 37 + 28);
+    g.fillText(w.name, 24, i * 32 + 26);
   });
   menu.tex.needsUpdate = true;
 }
@@ -3198,7 +3260,7 @@ function combat(dt) {
     aim?.getWorldQuaternion(q);
     menu.m.updateMatrixWorld();
     const onMenu = aim && new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1).applyQuaternion(q)).intersectObject(menu.m)[0];
-    hover = onMenu ? Math.min(WEAPONS.length - 1, Math.floor((1 - onMenu.uv.y) * 448 / 37)) : -1;
+    hover = onMenu ? Math.min(WEAPONS.length - 1, Math.floor((1 - onMenu.uv.y) * 448 / 32)) : -1;
     drawMenu();
     if (pressed && hover >= 0) { equip(hover); menu.m.visible = false; sound('click'); }
     return;
@@ -3414,7 +3476,7 @@ function turnView(a) { rig.position.sub(head).applyAxisAngle(UP, a).add(head); r
 function boarding() {
   camera.getWorldPosition(head);
   if (!away) {
-    if (seat || climb[0] || climb[1] || !flying() || !(Math.abs(head.x) > 6.4 || head.z > 49 || head.z < -25 || (floor < -0.6 && !(head.z > 42 && head.z < 48)))) return;
+    if (seat || climb[0] || climb[1] || !flying() || !(Math.abs(head.x) > 5 || head.z > 49 || head.z < -25 || (floor < -1.1 && !(head.z > 42 && head.z < 48)))) return;
     const w = new THREE.Vector3(head.x, floor, head.z).applyMatrix4(placeOf());
     away = new THREE.Matrix4().makeTranslation(-w.x, 0, -w.z);
     turnView(flight.yaw); shift(-head.x, w.y - floor, -head.z);
@@ -3688,6 +3750,7 @@ function repair() {
   Object.assign(flight, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, wreck: false, lostWing: false, resets: flight.resets + 1 });
   for (const d of debris.splice(0)) cityRoot.remove(d.g);
   for (const m of planeRoot.children) if (m.userData.orig) { m.geometry.attributes.position.array.set(m.userData.orig); m.geometry.attributes.position.needsUpdate = true; }
+  breaches.length = fires.length = 0;
   damaged = doorOpen = cabOpen = climbed = false; h = hv = spin = 0; resetIn = flip = 0; cool = 1; away = seat = null; rig.rotation.z = 0; crashSeen = flight.crashes;
   for (const f of [...wings, ...exits]) { planeRoot.add(f.g); f.g.position.set(0, 0, 0); f.g.quaternion.identity(); f.v = null; f.open = false; }
   for (const h of hullHoles.splice(0)) planeRoot.remove(h);
@@ -3845,9 +3908,11 @@ function gusts(holes, force, dt) {
 }
 function blow(dt) {
   const holes = panes.filter((p) => p.hp <= 0).map((p) => [p.middle.x, p.middle.z, 1.5, p.middle.y]);
-  for (const e of exits) if (e.open) holes.push([e.s * 5.6, 26, 4.5, 1.2]);
+  for (const e of exits) if (e.open) holes.push([e.s * 4.5, 26, 4.5, 1.2]);
   if (closed < 0.5) holes.push([0, 47, 4.5, 1]);
   const force = flying() && holes.length ? Math.min(1, flight.speed / 60) : 0;
+  holes.push(...breaches);
+  burn(dt);
   gusts(holes, away ? 0 : force, dt);
   if (audio && !gale) {
     const src = audio.createBufferSource(), band = audio.createBiquadFilter(), loud = audio.createGain(), tone = audio.createOscillator(), soft = audio.createGain();
@@ -3984,7 +4049,7 @@ function updateFlight(dt) {
 }
 // once the plane moves, everything and everyone has to be inside
 function leaveOutside() {
-  const outside = (p) => Math.abs(p.x) > 5.1 || p.z > 41.9 || p.y < -0.3;
+  const outside = (p) => Math.abs(p.x) > 4.3 || p.z > 41.9 || p.y < -0.9;
   for (const item of [...items]) if (outside(item.m.position)) removeItem(item.id);
   for (const s of stains) if (outside(s.position)) s.scale.setScalar(0);
 }
