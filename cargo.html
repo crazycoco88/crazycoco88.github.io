@@ -2315,6 +2315,8 @@ const WEAPON_MATS = {
   brass, wood: mat(figure, 0.38, 0), woodDark: mat(figure, 0.5, 0, 0x8a6a55), redShell, tape: rough(0x202124, 1, 0, stipple, 1),
   red: new THREE.MeshBasicMaterial({ color: 0xff2a20 })
 };
+WEAPON_MATS.armor = rough(0x3a4038, 0.42, 0.85, scratches, 0.2);
+WEAPON_MATS.edge = rough(0xe4e8ec, 0.2, 1, scratches, 0.08);
 const weaponCache = {};
 for (const m of Object.values(WEAPON_MATS)) m.envMapIntensity = 1.5;
 Object.assign(brass, { roughness: 0.13, metalness: 1, envMapIntensity: 2.4 });
@@ -2359,6 +2361,46 @@ function gunDetail(kind) {
       for (let k = 0; k < 6; k++) plate('black', [[0.082 + k * 0.006, 0.047], [0.085 + k * 0.006, 0.047], [0.09 + k * 0.006, 0.062], [0.087 + k * 0.006, 0.062]], 0.0012, e * (X + 0.0006), 0.0003);
     }
     screw(-0.03, 0.031, 0.0034); screw(0.045, 0.029, 0.0028); screw(0.095, 0.03, 0.0028);
+  }
+  // checkered grip panels: rows of tiny pyramids
+  for (let i = -7; i <= 7; i++) for (let j = -2; j <= 2; j++) {
+    const along = i * GRIP.half / 9, across = j * GRIP.d * 0.28 + (i % 2) * GRIP.d * 0.14, c = Math.cos(GRIP.rake), n = Math.sin(GRIP.rake);
+    for (const e of [-1, 1]) put('polymer', new THREE.ConeGeometry(0.0024, 0.0022, 4).rotateZ(e * -Math.PI / 2), e * (GRIP.w * 0.97), GRIP.u + c * along - n * across, GRIP.f + n * along + c * across);
+  }
+  // a toothed accessory rail, running under the gun or along its sides
+  const rail = (f0, f1, u, x, turn) => {
+    const pts = [[f0, 0]];
+    for (let f = f0; f < f1 - 0.009; f += 0.01) pts.push([f, 0.006], [f + 0.0055, 0.006], [f + 0.0055, 0.0028], [f + 0.01, 0.0028]);
+    pts.push([f1, 0]);
+    const shape = new THREE.Shape(pts.map(([f, h]) => new THREE.Vector2(f, h)));
+    put('armor', new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelThickness: 0.0008, bevelSize: 0.0008, bevelOffset: -0.0008, bevelSegments: 3 }).translate(0, 0, -0.006).rotateY(Math.PI / 2).rotateZ(turn), x, u, 0);
+  };
+  // muzzle brake: a squared, ported block with a bright crown
+  const bw = short ? 0.012 : kind === 'Sniper' ? 0.019 : 0.0145;
+  plate('armor', [[mf - 0.052, mu - bw * 0.7], [mf - 0.043, mu - bw], [mf - 0.006, mu - bw], [mf, mu - bw * 0.6], [mf, mu + bw * 0.6], [mf - 0.006, mu + bw], [mf - 0.043, mu + bw], [mf - 0.052, mu + bw * 0.7]], bw * 1.5, 0, 0.0022);
+  for (let k = 0; k < 3; k++) for (const e of [-1, 1]) slot(mf - 0.038 + k * 0.012, mu, 0.006, bw * 1.25, e * (bw * 0.75 + 0.0002));
+  hoop('edge', bw * 0.5, 0.0016, mu, mf + 0.0005);
+  if (short) rail(0.055, Math.min(mf - 0.015, 0.14), 0.02, 0, Math.PI);
+  else {
+    const end = Math.min(mf - 0.09, 0.36);
+    for (const e of [-1, 1]) {
+      rail(0.13, end - 0.01, 0.041, e * (X + 0.0035), -e * Math.PI / 2);
+      // bolted armour cheek over the receiver, with a worn bright lip
+      plate('armor', [[-0.062, 0.028], [-0.05, 0.056], [0.012, 0.058], [0.028, 0.044], [0.07, 0.044], [0.078, 0.034], [0.064, 0.02], [-0.045, 0.02]], 0.004, e * (X + 0.003), 0.0016);
+      plate('edge', [[-0.049, 0.0562], [0.011, 0.0582], [0.0095, 0.0598], [-0.048, 0.0578]], 0.0046, e * (X + 0.003), 0.0004);
+      for (const [f, u] of [[-0.047, 0.027], [-0.043, 0.05], [0.006, 0.051], [0.062, 0.028], [0.028, 0.028]]) put('edge', new THREE.CylinderGeometry(0.0033, 0.0033, 0.003, 6).rotateZ(Math.PI / 2), e * (X + 0.0058), u, f);
+      // braided conduit
+      put('black', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.07, 0.014], [0.11, 0.006], [0.18, 0.02], [0.25, 0.012], [end, 0.026]].map(([f, u]) => new THREE.Vector3(e * (X + 0.004), u, -f))), 64, 0.0026, 12), 0, 0, 0);
+    }
+    if (kind !== 'Shotgun' && kind !== 'Sniper') rail(0.14, end, 0.016, 0, Math.PI);
+    // barrel cage and finned collar
+    const c0 = end + 0.008, c1 = mf - 0.065;
+    if (c1 - c0 > 0.04 && kind !== 'Shotgun') {
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8; put('armor', new THREE.CylinderGeometry(0.0022, 0.0022, c1 - c0, 10).rotateX(Math.PI / 2), Math.cos(a) * 0.017, mu + Math.sin(a) * 0.017, (c0 + c1) / 2); }
+      for (let f = c0; f <= c1; f += 0.038) hoop('gunMetal', 0.017, 0.0028, mu, f);
+    }
+    for (let k = 0; k < 7; k++) tube('gunMetal', k % 2 ? 0.0125 : 0.0155, 0.0042, 0, mu, end - 0.006 + k * 0.0045, 64);
+    for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24; put('edge', new THREE.BoxGeometry(0.0012, 0.0012, 0.008), Math.cos(a) * 0.0158, mu + Math.sin(a) * 0.0158, end + 0.027); }
   }
   return Object.entries(lists).map(([m, l]) => [m, mergeGeometries(l)]);
 }
@@ -2498,7 +2540,7 @@ let twoHanded = false;
 function gripBothHands(hands, squeeze) {
   if (leftOnly) { twoHanded = false; return; }
   const hold = GRIPS[WEAPONS[equipped].name];
-  if (!hold || !squeeze || me.ragdoll || menu.m.visible || reloading > 0) { twoHanded = false; return; }
+  if (!hold || !squeeze || me.ragdoll || menu.m.visible) { twoHanded = false; return; }
   const [left, right] = hands;
   const under = hold.two === 'front' ? UNDER : new THREE.Quaternion();
   const palm = new THREE.Vector3(...hold.palm);
@@ -2943,7 +2985,26 @@ function workGun(dt, w, pressed, trigger) {
     else if (w.auto && Math.random() < 0.004) { g.jam = true; mechClick(500, 0.9, 0.04); pulseHand('right', 0.8, 120); }
   }
 }
+const holoMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: { value: 0 }, fade: { value: 0 } },
+  vertexShader: 'varying vec3 n, v, w; void main() { vec4 wp = modelMatrix * vec4(position + normal * 0.0007, 1.0); w = wp.xyz; n = normalize(mat3(modelMatrix) * normal); v = cameraPosition - wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
+  fragmentShader: 'uniform float time, fade; varying vec3 n, v, w; void main() { float rim = pow(1.0 - abs(dot(normalize(n), normalize(v))), 2.0); float lines = 0.75 + 0.25 * sin(w.y * 900.0 - time * 7.0); float pulse = 0.6 + 0.4 * sin(time * 3.5); gl_FragColor = vec4(vec3(0.35, 0.8, 1.0) + rim * 0.4, (0.22 + rim * 0.75) * lines * pulse * fade); }'
+});
+let holoShells = [], holoOwner = null;
+function holoReload(dt) {
+  const on = reloading > 0 && !!held, u = holoMat.uniforms;
+  u.time.value = performance.now() / 1000;
+  u.fade.value = limit(u.fade.value + (on ? 4 : -2.5) * dt, 0, 1);
+  if (holoOwner && (held !== holoOwner || (!on && u.fade.value <= 0))) { for (const m of holoShells.splice(0)) m.removeFromParent(); holoOwner = null; }
+  if (on && !holoOwner) {
+    holoOwner = held;
+    const solid = [];
+    held.traverse((o) => { if (o.isMesh && o.material.isMeshStandardMaterial && !o.material.transparent) solid.push(o); });
+    for (const o of solid) { const m = new THREE.Mesh(o.geometry, holoMat); m.raycast = () => {}; o.add(m); holoShells.push(m); }
+  }
+}
 function updateGunEffects(dt) {
+  holoReload(dt);
   const action = held?.getObjectByName('action');
   if (action) {
     const w = WEAPONS[equipped], k = gunState.cycle > 0 ? gunState.cycle / w.rate : 0;
@@ -3357,7 +3418,7 @@ function updateParticles(dt) {
 }
 // ---------- People: you, your friends and the dummies ----------
 const SPOTS = [[0, 4], [1, 5], [-1, 6], [0, 7]];
-const newPerson = (id, body) => ({ id, body, hp: 100, bleed: 0, wounds: [], ragdoll: null, down: 0, safe: 2, j: null, hit: null, limb: [100, 100, 100, 100], flinch: {} });
+const newPerson = (id, body) => ({ id, body, hp: 100, bleed: 0, wounds: [], ragdoll: null, down: 0, safe: 2, j: null, hit: null, limb: [100, 100, 100, 100], core: [100, 100], flinch: {} });
 const me = newPerson('host', null);
 const dummies = [];
 const people = () => [me, ...others.values(), ...dummies];
@@ -3438,6 +3499,7 @@ function applyHit(person, h) {
   if (person.safe > 0) return;
   if (person.safe > 0) return;
   person.hp = Math.max(0, person.hp - h.dmg);
+  if (h.part < 4) { const k = h.part < 2 ? 0 : 1; person.core[k] = Math.max(0, person.core[k] - h.dmg * (k ? 1 : 1.6)); }
   if (h.part >= 4) { // arms and legs: [left arm, right arm, left leg, right leg]
     const which = (((h.part - 4) % 4) < 2 ? 0 : 2) + (h.part < 8 ? 0 : 1);
     person.limb[which] = Math.max(0, person.limb[which] - h.dmg * 1.2);
@@ -3485,7 +3547,7 @@ function updatePerson(person, pose, dt) {
   }
   if (!fallen && person.ragdoll && person.knocked) { person.ragdoll = null; person.knocked = false; }
   if (person.stun > 0) person.knocked = true;
-  if (!fallen && person.ragdoll) { person.ragdoll = null; clearWounds(person); person.limb = [100, 100, 100, 100]; person.flinch = {}; }
+  if (!fallen && person.ragdoll) { person.ragdoll = null; clearWounds(person); person.limb = [100, 100, 100, 100]; person.core = [100, 100]; person.flinch = {}; }
   if (person.ragdoll) {
     const r = person.ragdoll;
     person.down += dt;
@@ -3527,7 +3589,7 @@ function updatePerson(person, pose, dt) {
 function makeDummy(id, x, y, z, face) {
   const d = dummies.length >= 6 ? dummies.shift() : null, person = d || newPerson(id, makeBody(dummies.length % 4));
   if (d) clearWounds(d);
-  Object.assign(person, { id, hp: 100, ragdoll: null, safe: 0.5, hit: null, stun: 0, j: null, limb: [100, 100, 100, 100], flinch: {}, pool: null, spot: new THREE.Vector3(x, y, z), face });
+  Object.assign(person, { id, hp: 100, ragdoll: null, safe: 0.5, hit: null, stun: 0, j: null, limb: [100, 100, 100, 100], core: [100, 100], flinch: {}, pool: null, spot: new THREE.Vector3(x, y, z), face });
   person.body.yaw = null;
   dummies.push(person);
   return person;
@@ -3605,11 +3667,49 @@ function drawMenu() {
   });
   menu.tex.needsUpdate = true;
 }
+const holoMan = panel(320, 384, 0.1, 0.12);
+camera.add(holoMan.m);
+Object.assign(holoMan.m.material, { transparent: true, depthTest: false, depthWrite: false });
+holoMan.m.renderOrder = 999;
+holoMan.m.visible = true;
+let holoDrawn = 0;
+function drawHolo() {
+  const vr = renderer.xr.isPresenting, half = Math.tan((camera.fov || 70) * Math.PI / 360) * 0.5;
+  holoMan.m.position.set(vr ? -0.17 : -half * camera.aspect + 0.065, vr ? -0.14 : -half + 0.075, -0.5);
+  const now = performance.now();
+  if (now - holoDrawn < 66) return;
+  holoDrawn = now;
+  const g = holoMan.g, t = now / 1000, [la, ra, ll, rl] = me.limb, [hd, to] = me.core;
+  const tint = (v, a) => `hsla(${v > 70 ? 193 : v > 35 ? 40 : 0}, 100%, 62%, ${a})`;
+  g.clearRect(0, 0, 320, 384);
+  g.save();
+  g.shadowBlur = 14; g.lineWidth = 3; g.lineJoin = 'round';
+  const part = (v, pts, label, x, y) => {
+    g.shadowColor = g.strokeStyle = tint(v, 0.95); g.fillStyle = tint(v, 0.12 + v * 0.0022);
+    g.beginPath(); pts.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = tint(v, 1); g.font = 'bold 21px sans-serif'; g.textAlign = 'center'; g.fillText(`${Math.round(v)}%`, x, y);
+  };
+  part(hd, [[146, 30], [174, 30], [186, 46], [183, 70], [170, 84], [150, 84], [137, 70], [134, 46]], 'head', 160, 23);
+  part(to, [[118, 92], [202, 92], [194, 148], [184, 164], [188, 202], [132, 202], [136, 164], [126, 148]], 'torso', 160, 134);
+  // the person's left side is drawn on the left, as seen from behind
+  part(la, [[112, 94], [100, 104], [76, 196], [72, 222], [88, 224], [100, 190], [120, 126]], 'left arm', 42, 160);
+  part(ra, [[208, 94], [220, 104], [244, 196], [248, 222], [232, 224], [220, 190], [200, 126]], 'right arm', 278, 160);
+  part(ll, [[132, 208], [158, 208], [152, 280], [148, 350], [122, 352], [128, 278]], 'left leg', 80, 300);
+  part(rl, [[162, 208], [188, 208], [192, 278], [198, 352], [172, 350], [168, 280]], 'right leg', 244, 300);
+  g.shadowBlur = 0; g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(0, 20, 40, 0.35)';
+  for (let y = 0; y < 384; y += 6) g.fillRect(0, y, 320, 2);
+  g.fillStyle = 'rgba(200, 245, 255, 0.35)'; g.fillRect(0, (t * 80) % 384, 320, 5);
+  g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = 'rgba(90, 200, 255, 0.7)'; g.lineWidth = 2;
+  for (const r of [88, 66]) { g.beginPath(); g.ellipse(160, 362, r, r * 0.16, 0, t * (r > 70 ? 1 : -1.4), t * (r > 70 ? 1 : -1.4) + 5); g.stroke(); }
+  g.restore();
+  holoMan.tex.needsUpdate = true;
+}
 function drawHud() {
+  drawHolo();
   const w = WEAPONS[equipped];
   const ammoText = !w.gun ? '' : gunState.jam ? 'Jammed: flick or reload' : reloading > 0 ? 'Reloading...' : ammo <= 0 ? 'Empty: reload' : ammo + ' / ∞';
-  const hurt = ['L arm', 'R arm', 'L leg', 'R leg'].filter((_, i) => me.limb[i] < 70).join(', ');
-  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp)}${me.wounds.some((w) => w.time > 0) ? ' bleeding' : ''}  ${ammoText}${hurt ? '  Hurt: ' + hurt : ''}`;
+  const text = me.ragdoll ? 'You are down' : `HP ${Math.ceil(me.hp)}${me.wounds.some((w) => w.time > 0) ? ' bleeding' : ''}  ${ammoText}`;
   if (text === hud.shown) return;
   hud.shown = text;
   const g = hud.g;
@@ -3876,7 +3976,7 @@ function combat(dt) {
   if (held) {
     held.visible = !me.ragdoll;
     const hold = GRIPS[WEAPONS[equipped].name];
-    if (hold && !leftOnly) held.rotation.x = hold.pitch - (reloading > 0 ? 0.6 : 0);
+    if (hold && !leftOnly) held.rotation.x = hold.pitch;
     held.updateMatrixWorld(true);
   }
   // letting go of the grip button drops what you were holding
@@ -3999,7 +4099,7 @@ function respawn() {
   rig.updateMatrixWorld(true);
   floor = shown = rise = sink = 0;
   rig.position.y = 0;
-  me.limb = [100, 100, 100, 100];
+  me.limb = [100, 100, 100, 100]; me.core = [100, 100];
   me.flinch = {};
   proxies.forEach((p) => { p.ready = false; });
   clearWounds(me);
