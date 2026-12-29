@@ -5535,7 +5535,7 @@ function burst(at, size = 14) {
   for (let i = 0; i < 60; i++) flames.emit(w.clone(), scatter(14), { life: 0.3 + Math.random() * 0.5, size: 0.8 + Math.random(), color: [1, 0.6, 0.2], gravity: 0 });
   sound('metal', w.clone().sub(head).setLength(6).add(head));
 }
-let jetHurt = 0, ride2 = null, launched = 0;
+var jetHurt = 0, ride2 = null, launched = 0; // var: respawn() runs during startup
 const remoteJets = new Map(), shots = [];
 const lockRing = mesh(new THREE.TorusGeometry(1, 0.035, 8, 4), new THREE.MeshBasicMaterial({ color: 0x40ff70, fog: false, depthTest: false }), cityRoot);
 lockRing.visible = false;
