@@ -3799,17 +3799,29 @@ function equip(i) {
   gripped = false;
 }
 function drawMenu() {
-  const g = menu.g;
-  g.fillStyle = '#10161ff0';
-  g.fillRect(0, 0, 384, 448);
-  g.font = 'bold 30px sans-serif';
-  [...WEAPONS, { name: 'Spawn dummy' }].forEach((w, i) => {
-    g.fillStyle = i === hover ? '#2f6fd0' : i === equipped ? '#274a33' : '#202a38';
-    g.fillRect(8 + Math.floor(i / 12) * 186, (i % 12) * 37 + 3, 182, 34);
-    g.fillStyle = '#fff';
-    g.fillText(w.name, 18 + Math.floor(i / 12) * 186, (i % 12) * 37 + 30, 164);
+  const g = menu.g, back = g.createLinearGradient(0, 0, 0, 448);
+  back.addColorStop(0, '#0b3a55e6'); back.addColorStop(0.5, '#062436e6'); back.addColorStop(1, '#0b3a55e6');
+  g.clearRect(0, 0, 384, 448); g.fillStyle = back; g.fillRect(0, 0, 384, 448);
+  g.strokeStyle = '#7fdcff22'; g.lineWidth = 1;
+  for (let x = 0; x <= 384; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 448); g.stroke(); }
+  g.fillStyle = '#9fe8ff14'; for (let y = 0; y < 448; y += 4) g.fillRect(0, y, 384, 1);
+  g.font = 'bold 22px monospace';
+  [...WEAPONS, { name: 'Spawn dummy' }, { name: 'Clear items' }].forEach((w, i) => {
+    const x = 8 + Math.floor(i / 12) * 186, y = (i % 12) * 37 + 3, on = i === hover, held = i === equipped;
+    g.fillStyle = on ? '#8fe4ffcc' : held ? '#3fc8ff66' : '#4fbfff1c'; g.fillRect(x, y, 182, 34);
+    g.strokeStyle = '#a8ecffaa'; g.strokeRect(x + 0.5, y + 0.5, 181, 33);
+    g.fillStyle = '#e8fbff'; g.fillRect(x, y, 10, 2); g.fillRect(x, y, 2, 10); g.fillRect(x + 172, y + 32, 10, 2); g.fillRect(x + 180, y + 24, 2, 10);
+    g.shadowColor = '#40c8ff'; g.shadowBlur = 8; g.fillStyle = on ? '#032033' : '#cdf4ff'; g.fillText(w.name, x + 12, y + 24, 164); g.shadowBlur = 0;
   });
   menu.tex.needsUpdate = true;
+}
+function sweep() { // everyone's dropped and spawned things, debris and projectiles
+  for (const item of [...items]) removeItem(item.id);
+  for (const d of dummies.splice(0)) { clearWounds(d); d.body.group.removeFromParent(); }
+  for (const c of chunks.splice(0)) c.m.removeFromParent();
+  for (const d of debris.splice(0)) d.g.removeFromParent();
+  for (const list of [slugs, shots]) for (const q of list.splice(0)) q.m.removeFromParent();
+  fires.length = 0;
 }
 const holoMan = panel(320, 384, 0.1, 0.12);
 camera.add(holoMan.m);
@@ -4357,9 +4369,10 @@ function combat(dt) {
     aim?.getWorldQuaternion(q);
     menu.m.updateMatrixWorld();
     const onMenu = aim && new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1).applyQuaternion(q)).intersectObject(menu.m)[0];
-    hover = onMenu ? Math.min(WEAPONS.length, (onMenu.uv.x > 0.5 ? 12 : 0) + Math.min(11, Math.floor((1 - onMenu.uv.y) * 448 / 37))) : -1;
+    hover = onMenu ? Math.min(WEAPONS.length + 1, (onMenu.uv.x > 0.5 ? 12 : 0) + Math.min(11, Math.floor((1 - onMenu.uv.y) * 448 / 37))) : -1;
     drawMenu();
-    if (pressed && hover === WEAPONS.length) { wantDummy = true; menu.m.visible = false; sound('click'); }
+    if (pressed && hover === WEAPONS.length + 1) { send({ t: 'sweep' }); sweep(); menu.m.visible = false; sound('click'); }
+    else if (pressed && hover === WEAPONS.length) { wantDummy = true; menu.m.visible = false; sound('click'); }
     else if (pressed && hover >= 0) { equip(hover); menu.m.visible = false; sound('click'); }
     return;
   }
@@ -4453,6 +4466,7 @@ function receive(m) {
   if (m?.t === 'flare') { if (Number.isInteger(m.k)) dropFlares(m.k, true); return; }
   if (m?.t === 'zoo') { if (!isHost && Array.isArray(m.a)) m.a.forEach((v, i) => { if (zoo[i] && nums(v, 4)) [zoo[i].x, zoo[i].z, zoo[i].yaw, zoo[i].hp] = v; }); return; }
   if (m?.t === 'zhit') { if (Number.isInteger(m.n) && Number.isInteger(m.i) && nums(m.at, 3) && Number.isFinite(m.d)) zooWound(m.n, m.i, m.at, m.d); return; }
+  if (m?.t === 'sweep') { sweep(); return; }
   if (m?.t === 'claim') { if (m.k === myNumber && parked) { dropJet(parked); parked = null; } return; }
   if (m?.t === 'c4') { if (typeof m.id === 'string') blowC4(m.id); return; }
   if (m?.t === 'tur') { if (nums(m.a, 2) && !gunner) { turretGun.rotation.set(m.a[0], m.a[1], 0, 'YXZ'); if (m.f) turretFire(false); } return; }
@@ -4538,7 +4552,7 @@ $('host').onclick = async () => {
     conns.set(c.peer, c);
     c.send({ t: 'welcome', n: c.number, id: c.peer });
     c.on('data', (m) => {
-      if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom', 'claim', 'c4', 'tur'].includes(m?.t)) return;
+      if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom', 'claim', 'c4', 'tur', 'sweep'].includes(m?.t)) return;
       m.id = c.peer; m.n = c.number;
       receive(m);
       for (const [id, other] of conns) if (id !== c.peer && other.open) other.send(m);
@@ -4772,6 +4786,15 @@ function driverView(on) {
   const near = on ? 0.22 : 0.05;
   if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
 }
+let lastOpen = null;
+function walkBlocked(x, y, z) {
+  const wrap = (v) => ((((v + 600) % TILE) + TILE) % TILE) - 600, u = wrap(x), v = wrap(z);
+  if (CABINS.some(([cx, cz]) => Math.abs(u - cx) < 4.2 && Math.abs(v - cz) < 4.6 && y < GROUND + 5)) return true;
+  if (TREES.some(([tx, , tz, k]) => Math.hypot(u - tx, v - tz) < 0.5 * k)) return true;
+  if (flight.speed < 1 && flight.y < 0.1) return false; // a parked plane is boarded, not bumped into
+  const l = new THREE.Vector3(x, y, z).applyMatrix4(placeOf().invert());
+  return Math.abs(l.x) < 4.5 && l.y > -0.5 && l.y < 5 && l.z > -23 && l.z < 48;
+}
 function sitInCar() {
   camera.getWorldPosition(head);
   const c = Math.cos(ride.yaw), n = Math.sin(ride.yaw), lx = -0.36, lz = 0.15;
@@ -4984,7 +5007,7 @@ function special(dt) {
   [0, 1].forEach((i) => {
     const side = i ? 'right' : 'left', grip = grips.find((g) => g.userData.hand === side);
     const press = !!pads.find((p) => p.handedness === side)?.gamepad?.buttons[1]?.pressed;
-    if (!grip || !press || me.ragdoll || seat || holding[i] || (i && equipped)) { climb[i] = null; return; }
+    if (!grip || !press || me.ragdoll || seat || away || holding[i] || (i && equipped)) { climb[i] = null; return; }
     const p = grip.getWorldPosition(new THREE.Vector3());
     if (climb[i] === null && ((!i && equipped && (twoHanded || rawHands[0].p.distanceTo(rawHands[1].p) < 0.55)) || nearestItem(p))) climb[i] = false;
     if (climb[i] === null) {
@@ -5104,12 +5127,18 @@ function move(dt) {
     }
   }
   camera.getWorldPosition(head);
+  if (away) { // solid trees, hills and cabins: step back out of anything you walked into
+    const x = head.x - away.elements[12], z = head.z - away.elements[14];
+    if (walkBlocked(x, floor + 0.6, z) && lastOpen) shift(lastOpen.x + away.elements[12] - head.x, 0, lastOpen.z + away.elements[14] - head.z);
+    else lastOpen = { x, z };
+  } else lastOpen = null;
   let ground = floorAt(head.x, head.z, floor) ?? floor;
-  if (climbed) {
+  if (climbed || away) {
     ray.set(new THREE.Vector3(head.x, floor + 0.5, head.z), DIRS[3]); ray.far = 300;
     const toPlane = placeOf().invert();
     if (away) toPlane.multiply(away.clone().invert());
     ground = Math.max(-1.5, surfaces(solids()).find((q) => { const p = q.point.clone().applyMatrix4(toPlane); return !holed(p.x, p.y, p.z); })?.point.y ?? -1.5);
+    if (away) ground = Math.max(ground, GROUND + Math.max(0, height(head.x - away.elements[12], head.z - away.elements[14])));
     const f = floorAt(head.x, head.z, floor);
     if (!away && rise === 0 && f !== null && Math.abs(f - floor) < 0.1) climbed = false;
   }
@@ -5473,11 +5502,12 @@ function updateFlight(dt) {
     }
     if (hit) {
       if (safe) [flight.x, flight.y, flight.z, flight.yaw, flight.pitch, flight.roll] = safe;
-      if (mine || isHost || !hostConn?.open) crash(hit);
+      if (!flight.wreck && (mine || isHost || !hostConn?.open)) crash(hit);
+      resetIn ||= 5;
       if (Math.abs(hit.x) <= 7) flight.speed *= 0.5;
     } else {
       safe = [flight.x, flight.y, flight.z, flight.yaw, flight.pitch, flight.roll];
-      if (lowAt) { flight.y -= low; if (flight.vy < -10 || Math.abs(flight.roll) > 0.4) crash(lowAt); }
+      if (lowAt) { flight.y -= low; if (!flight.wreck && (flight.vy < -10 || Math.abs(flight.roll) > 0.4)) { crash(lowAt); resetIn ||= 5; } }
     }
   }
   if (flight.crashes !== crashSeen) { // boom
@@ -5524,7 +5554,7 @@ function updateFlight(dt) {
     if (new THREE.Box3().setFromObject(f.g).applyMatrix4(cityRoot.matrixWorld.clone().invert()).min.y > GROUND) { f.v.y -= 9.8 * dt; f.g.position.addScaledVector(f.v, dt); }
   }
   blow(dt);
-  if (flight.wreck && flight.speed < 1 && flight.y <= 0) resetIn ||= 10;
+  if (flight.wreck && flight.y <= 0.5) resetIn ||= 5;
   if (resetIn > 0 && (resetIn -= dt) <= 0) { resetIn = 0; if (mine || isHost || !hostConn?.open) repair(); }
   updateCar(dt);
   updateLife(dt);
@@ -6295,7 +6325,9 @@ renderer.setAnimationLoop(guard(() => {
   updateFlight(dt);
   const pose = myPose();
   updatePerson(me, pose, dt);
-  if (me.ragdoll && me.down > 6) respawn();
+  if (me.ragdoll && me.down > 6) {
+    if (away) { clearWounds(me); me.ragdoll = null; me.stun = 0; me.safe = 3; me.hp = 100; me.limb = [100, 100, 100, 100]; me.core = [100, 100]; } else respawn();
+  }
   driverView(driving);
   if (driving && [...(renderer.xr.getSession()?.inputSources ?? [])].some((i) => i.handedness === 'right' && i.gamepad?.buttons[5]?.pressed)) leaveCar();
   seatedBody(!!ride2 || gunner);
