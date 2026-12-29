@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 14</small>
+  <b>Cargo Chaos VR</b> <small>version 15</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -328,14 +328,17 @@ function weaponShapes(kind) {
     for (let k = 0; k < 8; k++) cyl('tape', 0.0185, -0.08 + k * 0.016, -0.067 + k * 0.016, 0);
   }
   if (kind === 'Grenade') {
-    add('tan', [[-0.045, 0.012], [-0.032, 0.029], [0, 0.036], [0.032, 0.029], [0.045, 0.012]].map(([f, w]) => ring(f, 0, w, w)), 32);
-    for (const f of [-0.022, 0, 0.022]) cyl('black', 0.0355, f - 0.0015, f + 0.0015, 0);
+    add('tan', Array.from({ length: 17 }, (_, i) => { const a = (i / 16 - 0.5) * 2.9, w = 0.036 * Math.cos(a); return ring(0.045 * Math.sin(a), 0, w, w); }), 64);
+    for (const f of [-0.026, -0.009, 0.009, 0.026]) cyl('black', 0.0362 * Math.sqrt(1 - (f / 0.046) ** 2), f - 0.001, f + 0.001, 0);
+    cyl('brass', 0.0364, -0.004, 0.003, 0); cyl('steel', 0.0095, 0.062, 0.072, 0);
     cyl('gunMetal', 0.014, 0.04, 0.062, 0);
     path('steel', [[0.062, 0.008], [0.04, 0.038], [-0.01, 0.042]], 0.007, 0.002);
     path('brass', [[0.055, -0.012], [0.07, -0.025], [0.058, -0.035]], 0.002);
   } else if (kind === 'Molotov') {
     add('brass', [[-0.09, 0.028], [-0.082, 0.034], [0.05, 0.034], [0.085, 0.015], [0.14, 0.013]].map(([f, w]) => ring(f, 0, w, w)), 32);
     cyl('tape', 0.0348, -0.04, 0.025, 0);
+    for (const f of [-0.07, -0.045, 0.03, 0.045]) cyl('brass', 0.0356, f, f + 0.004, 0);
+    cyl('steel', 0.0155, 0.128, 0.14, 0);
     path('redShell', [[0.135, 0], [0.165, 0.012], [0.19, -0.006]], [0.012, 0.009, 0.003]);
   }
   return out;
@@ -522,7 +525,7 @@ function buildHand(side, boundary, bone) {
   facing(end.map((v, i) => [v, end[(i + 1) % end.length], tip, toModel([0, 0.001, -0.03])]));
 
   // ----- fingers and thumb -----
-  const SIDES = 14;
+  const SIDES = 24;
   function digit(start, dirs, lengths, r, bones) {
     const rows = [], mids = [];
     let at = start;
@@ -538,13 +541,15 @@ function buildHand(side, boundary, bone) {
           const out1 = plus(q, centre, -1), back = out1[0] / (Math.hypot(...out1) || 1); // +1 = back of the hand
           const nail = last && back > 0.68 && t > 0.3 && t < 0.95;
           const crease = t < 0.05 || (t > 0.95 && !last);
-          let colour = tone(crease ? 0.9 : 1 + (back < -0.3 ? 0.07 : 0), (crease && back > 0 ? 0.08 : 0) + (last && t > 0.6 ? 0.05 : 0));
+          let colour = tone(crease ? 0.96 : 1 + (back < -0.3 ? 0.07 : 0), (crease && back > 0 ? 0.08 : 0) + (last && t > 0.6 ? 0.05 : 0));
           if (nail) colour = [base[0] * 1.2 + 0.04, base[1] * 1.02 + 0.015, base[2] * 1.08 + 0.02].map((c, j) => (t > 0.86 ? c + 0.08 : c));
           return vertex(nail ? plus(q, [1, 0, 0], 0.0005) : q, colour, weights);
         }));
       };
-      row(0, k ? 1.07 : 1.1, [[previous, 0.5], [mine, 0.5]]);
-      row(0.13, 1.02, [[mine, 0.85], [previous, 0.15]]);
+      row(0, k ? 1.03 : 1.08, [[previous, 0.5], [mine, 0.5]]);
+      row(0.07, 1.015, [[mine, 0.68], [previous, 0.32]]);
+      row(0.16, 0.99, [[mine, 0.85], [previous, 0.15]]);
+      row(0.23, 0.96, [[mine, 1]]);
       row(0.3, 0.94, [[mine, 1]]);
       row(0.52, 0.9, [[mine, 1]]);
       row(0.74, 0.94, [[mine, 1]]);
@@ -829,7 +834,7 @@ for (const x of [-2.36, -0.64]) {
   for (let k = 0; k <= 4; k++) bar([[x, k * 0.55, -7 - k * 1.25], [x, k * 0.55 + 0.95, -7.05 - k * 1.24]], 0.022, hazard, 2);
 }
 {
-  const shape = new THREE.Shape(), a = Math.asin(-1.95 / 3.3), b = Math.asin(0.22 / 3.3), w = 3.3 * WIDE;
+  const shape = new THREE.Shape(), a = Math.asin(-3.27 / 3.3), b = Math.asin(0.22 / 3.3), w = 3.3 * WIDE;
   shape.absellipse(0, 1.9, w, 3.3, a, b, false);
   shape.absellipse(0, 1.9, w, 3.3, Math.PI - b, Math.PI - a, false);
   shape.holes.push(new THREE.Path([[0.6, -0.02], [1.9, -0.02], [1.9, 2], [0.6, 2]].map((p) => new THREE.Vector2(...p))));
@@ -844,12 +849,26 @@ for (const x of [0.56, 1.94]) round(0.08, 2, 0.12, metal, x, 1, -12, 0.03);
   for (let i = 0; i < 4; i++) round(1.3, 0.08, 0.36, timber, 1.25, -0.04 - i * 0.2, -12.2 - i * 0.36, 0.02);
   round(1, 0.22, 2.1, timber, -0.95, -0.69, -15, 0.05); round(0.92, 0.2, 2, linen, -0.95, -0.5, -15, 0.09);
   round(0.96, 0.1, 1.3, blanket, -0.95, -0.38, -14.7, 0.05); round(0.7, 0.14, 0.4, linen, -0.95, -0.34, -15.72, 0.07);
-  for (const x of [0.35, 1.45]) round(0.06, 1.8, 0.34, timber, x, 0.1, -16.6, 0.02);
+  for (const x of [-1.55, -0.45]) round(0.06, 1.8, 0.34, timber, x, 0.1, -12.3, 0.02);
   for (let k = 0; k < 4; k++) {
-    round(1.1, 0.05, 0.34, timber, 0.9, -0.74 + k * 0.55, -16.6, 0.015);
-    if (k < 3) for (let i = 0; i < 11; i++) round(0.07, 0.3 + (i % 3) * 0.05, 0.24, [webbing, blanket, hazard, linen, black][(i + k) % 5], 0.45 + i * 0.09, -0.55 + k * 0.55, -16.58, 0.012);
+    round(1.1, 0.05, 0.34, timber, -1, -0.74 + k * 0.55, -12.3, 0.015);
+    if (k < 3) for (let i = 0; i < 11; i++) round(0.07, 0.3 + (i % 3) * 0.05, 0.24, [webbing, blanket, hazard, linen, black][(i + k) % 5], -1.45 + i * 0.09, -0.55 + k * 0.55, -12.32, 0.012);
   }
   seats.push([-0.95, -0.31, -15]);
+  round(0.55, 0.55, 0.45, timber, -0.95, -0.52, -16.55, 0.04); round(0.04, 0.04, 0.05, hazard, -0.95, -0.4, -16.3, 0.015);
+  mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 24), lampGlow, scene, -0.95, -0.05, -16.55); bar([[-0.95, -0.25, -16.55], [-0.95, -0.05, -16.55]], 0.015, metal, 4);
+  round(0.55, 1, 1.2, timber, 1.85, -0.3, -15.4, 0.05);
+  for (let k = 0; k < 3; k++) { round(0.04, 0.27, 1.08, timber, 1.56, -0.62 + k * 0.31, -15.4, 0.015); round(0.05, 0.04, 0.28, chrome, 1.53, -0.62 + k * 0.31, -15.4, 0.015); }
+  const panel = mat(liningTex, 0.8, 0.15); panel.side = THREE.DoubleSide;
+  for (const [z, door] of [[-17, true], [-20.2, false]]) {
+    const [rad, cy] = profile(z), shape = new THREE.Shape(), top = Math.asin((2.12 - cy) / rad);
+    shape.absellipse(0, cy, rad * WIDE, rad, Math.PI - top, Math.PI * 2 + top, false);
+    if (door) shape.holes.push(new THREE.Path([[-0.55, -0.8], [0.55, -0.8], [0.55, 1.6], [-0.55, 1.6]].map((p) => new THREE.Vector2(...p))));
+    solid(mesh(new THREE.ShapeGeometry(shape, 48), panel, scene, 0, 0, z));
+  }
+  for (const x of [-0.59, 0.59]) round(0.08, 2.4, 0.14, metal, x, 0.4, -17, 0.03);
+  round(3.6, 0.1, 3.2, floorMat, 0, -0.35, -18.6, 0.02);
+  round(4.4, 0.08, 2.2, panel, 0, 2.02, -19.1, 0.02);
   const glow = new THREE.PointLight(0xffc27a, 6, 6); glow.position.set(0, 1.5, -14.5); scene.add(glow);
 }
 
@@ -1212,7 +1231,8 @@ scene.add(planeRoot);
 
 // ---------- Where you can stand (feet = how high you are now, so you can jump onto things) ----------
 function floorAt(x, z, feet = 0) {
-  if (feet < 1.2 && z < -12 && z > -17 && Math.abs(x) < 2.2) return z > -12.5 && (x < 0.6 || x > 1.9) ? null : -0.8 * Math.min(1, (-12 - z) / 1.4);
+  if (feet < 1.2 && z <= -17 && z > -20 && Math.abs(x) < 2.4) return z > -17.3 && Math.abs(x) > 0.5 ? null : -0.3;
+  if (feet < 1.2 && z < -12 && z > -17 && Math.abs(x) < 2.2) return z < -16.7 && Math.abs(x) > 0.5 ? null : z > -12.5 && (x < 0.6 || x > 1.9) ? null : -0.8 * Math.min(1, (-12 - z) / 1.4);
   const ax = Math.abs(x);
   if (flying() && (z >= 48 || ax >= 4.9 || z <= -25)) return null;
   if (feet > 1.5 && z > -12.25 && z < -11.75 && (!cabOpen || x < -2.2 || x > -0.8)) return null;
@@ -2020,6 +2040,10 @@ function sound(kind, at) {
     v.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
     o.connect(v).connect(out); o.start(t); o.stop(t + 0.17);
     noise(t + 0.09, out, 'bandpass', 4200, 0.07, 0.03);    // the action cycling
+  } else if (kind === 'thud') {
+    noise(t, out, 'lowpass', 320, 1.2, 0.18);
+  } else if (kind === 'slash') {
+    noise(t, out, 'bandpass', 3200, 0.5, 0.12); noise(t + 0.05, out, 'lowpass', 700, 0.8, 0.1);
   } else if (kind === 'glass') {
     noise(t, out, 'highpass', 3500, 0.9, 0.18);
     for (let i = 0; i < 14; i++) noise(t + Math.random() * 0.5, out, 'bandpass', 3000 + Math.random() * 6000, 0.35, 0.05);
@@ -2141,8 +2165,9 @@ function gripBothHands(hands, squeeze) {
   const [left, right] = hands;
   const under = hold.two === 'front' ? UNDER : new THREE.Quaternion();
   const palm = new THREE.Vector3(...hold.palm);
+  const yawed = hold.two === 'front' ? new THREE.Quaternion().setFromAxisAngle(UP, -0.65).multiply(under) : under;
   const place = () => new THREE.Vector3(...hold.support).applyQuaternion(right.q).add(right.p)
-    .sub(palm.clone().applyQuaternion(right.q.clone().multiply(under)));
+    .sub(palm.clone().applyQuaternion(right.q.clone().multiply(yawed)));
   if (!twoHanded && left.p.distanceTo(place()) > 0.2) return;
   twoHanded = true;
   if (hold.two === 'front') {
@@ -2152,7 +2177,7 @@ function gripBothHands(hands, squeeze) {
     }
   }
   left.p.copy(place());
-  left.q.copy(right.q).multiply(under);
+  left.q.copy(right.q).multiply(yawed);
 }
 
 // ---------- Recoil: a spring that throws the gun and your hands back ----------
@@ -2286,27 +2311,98 @@ function bumpItem(item, obstacles) {
   }
   return touched;
 }
-const breaches = [], fires = [];
+const breaches = [], fires = [], chunks = [], waves = [];
+const holeData = Array.from({ length: 24 }, () => new THREE.Vector4(0, -99, 0, 0)), planeInv = { value: new THREE.Matrix4() };
+let holeCount = 0, holed = false;
+const fireLight = new THREE.PointLight(0xff7a20, 0, 9); planeRoot.add(fireLight);
+const chunkGeo = new THREE.TetrahedronGeometry(0.11).scale(1.3, 0.25, 0.9), shove = new THREE.Vector3();
+const chunkMats = [0x8c959d, 0x3b4046].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide }));
+function makeHoleable() { // every plane surface can be cut by a smooth round hole with a ragged rim
+  holed = true;
+  const done = new Set();
+  planeRoot.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || done.has(m) || !m.isMeshStandardMaterial) return;
+    done.add(m);
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.holes = { value: holeData }; sh.uniforms.planeInv = planeInv;
+      sh.vertexShader = 'uniform mat4 planeInv;\nvarying vec3 hp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nhp = (planeInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'uniform vec4 holes[24];\nvarying vec3 hp;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\nfor (int i = 0; i < 24; i++) if (distance(hp, holes[i].xyz) < holes[i].w * (1.0 + 0.12 * sin(hp.x * 17.0 + hp.z * 13.0) * sin(hp.y * 19.0 + hp.z * 7.0))) discard;');
+    };
+    m.customProgramCacheKey = () => 'holes';
+    m.needsUpdate = true;
+  });
+}
+function punch(at, size) {
+  holeData[holeCount++ % 24].set(at.x, at.y, at.z, size);
+  for (const q of panes) if (q.middle.distanceTo(at) < size + 0.8) { q.hp = 0; q.m.visible = false; }
+  for (let i = 0; i < 22; i++) {
+    const m = mesh(chunkGeo, chunkMats[i % 2], planeRoot);
+    m.position.copy(at).add(scatter(size * 0.7)); m.scale.setScalar(0.5 + Math.random() * 1.4);
+    chunks.push({ m, v: new THREE.Vector3().randomDirection().multiplyScalar(4 + Math.random() * 7).add(new THREE.Vector3(0, 3, 0)), spin: scatter(12), rest: false });
+  }
+  while (chunks.length > 150) { const old = chunks.shift(); old.m.removeFromParent(); }
+}
 function explode(p, molotov) {
   sound('shotgun', p); sound('glass', p);
-  for (let i = 0; i < 90; i++) flames.emit(p.clone(), scatter(molotov ? 1.5 : 4), { life: 0.3 + Math.random() * 0.7, size: 0.2 + Math.random() * 0.3, color: [1, 0.45, 0.1], gravity: -1 });
+  if (molotov) return void fires.push({ p: p.clone(), t: 8 });
+  sound('sniper', p); sound('thud', p);
+  for (let i = 0; i < 70; i++) flames.emit(p.clone(), scatter(5), { life: 0.2 + Math.random() * 0.5, size: 0.15 + Math.random() * 0.35, color: [1, 0.35 + Math.random() * 0.4, 0.05], gravity: -1 });
+  for (let i = 0; i < 40; i++) puffs.emit(p.clone(), scatter(3), { life: 1.5 + Math.random() * 1.5, size: 0.2, grow: 3, color: [0.12, 0.11, 0.1], a: 0.4, drag: 2 });
+  const ball = mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, depthWrite: false, side: THREE.DoubleSide }), planeRoot, p.x, p.y, p.z);
+  waves.push({ m: ball, t: 0 });
   camera.getWorldPosition(head);
-  const d = Math.hypot(p.x - head.x, p.z - head.z);
-  if (molotov) return void fires.push({ p: p.clone(), t: 7 });
-  if (d < 5 && !me.ragdoll && me.safe <= 0) me.hp = Math.max(0, me.hp - 120 * (1 - d / 5));
-  const side = Math.sign(p.x) || 1;
-  if (Math.abs(p.x) < 4.8 && p.z > -12 && p.z < 42) { // blow a hole in the nearest wall
-    const at = new THREE.Vector3(side * 4.3, Math.max(1.2, p.y + 0.8), p.z);
-    tear(at, 1.6);
-    breaches.push([side * 4.4, p.z, 4.5, at.y]);
+  for (const person of [me, ...others.values()]) {
+    const chest = person.j?.chest;
+    if (!chest) continue;
+    const d = chest.distanceTo(p), away = chest.clone().sub(p).normalize();
+    if (d > 6) continue;
+    if (person === me && me.safe <= 0) { me.hp = Math.max(0, me.hp - 120 * Math.max(0, 1 - d / 5)); shove.copy(away).multiplyScalar(11 * (1 - d / 6)).setY(0); }
+    if (d < 4) { person.stun = 4; person.hit = { point: chest.clone(), dir: away.setY(away.y + 0.6).normalize() }; }
+  }
+  if (p.z < -24 || p.z > 45 || Math.abs(p.x) > 7) return;
+  if (!holed) makeHoleable();
+  punch(p, 1.15); // whatever it went off against: floor, door, bulkhead
+  const [rad, cy] = profile(p.z), nx = p.x / WIDE, ny = p.y - cy, d = Math.hypot(nx, ny) || 1;
+  if (rad - d < 2.4 && rad - d > -1) { // close enough to take out the wall or roof too
+    const at = new THREE.Vector3(nx / d * rad * WIDE, cy + ny / d * rad, p.z);
+    punch(at, 1.3);
+    breaches.push([at.x, at.z, 4.5, at.y]);
     damaged = true;
   }
 }
 function burn(dt) {
+  planeInv.value.copy(planeRoot.matrixWorld).invert();
   camera.getWorldPosition(head);
+  if (shove.lengthSq() > 0.05) {
+    if (floorAt(head.x + shove.x * dt, head.z + shove.z * dt, floor) !== null) shift(shove.x * dt, 0, shove.z * dt);
+    shove.multiplyScalar(Math.exp(-4 * dt));
+  }
+  for (const w of waves) { w.t += dt; w.m.scale.setScalar(0.3 + w.t * 18); w.m.material.opacity = Math.max(0, 0.5 - w.t * 1.6); }
+  while (waves[0]?.t > 0.32) { const w = waves.shift(); w.m.removeFromParent(); w.m.geometry.dispose(); w.m.material.dispose(); }
+  for (const c of [...chunks]) {
+    if (c.rest) continue;
+    const q = c.m.position;
+    c.v.y -= 9.8 * dt; q.addScaledVector(c.v, dt);
+    c.m.rotation.x += c.spin.x * dt; c.m.rotation.z += c.spin.z * dt;
+    if (flying() && Math.abs(q.x) > 5) { // torn away into the sky: it falls with the other wreckage
+      cityRoot.updateMatrixWorld(true); cityRoot.attach(c.m);
+      debris.push({ g: c.m, v: c.v }); chunks.splice(chunks.indexOf(c), 1); continue;
+    }
+    const f = floorAt(q.x, q.z, q.y);
+    if (f !== null && q.y < f + 0.03 && c.v.y < 0) { q.y = f + 0.03; c.v.multiplyScalar(0.4); c.v.y *= -0.6; if (c.v.length() < 0.6) { c.rest = true; c.m.rotation.set(0, c.m.rotation.y, 0); } }
+  }
+  fireLight.intensity = 0;
   for (const f of fires) {
     f.t -= dt;
-    for (let i = 0; i < 3; i++) flames.emit(f.p.clone().add(scatter(0.9).setY(0)), new THREE.Vector3(0, 1 + Math.random(), 0), { life: 0.5, size: 0.18, color: [1, 0.4, 0.05], gravity: -1 });
+    const k = Math.min(1, f.t / 2, (8 - f.t) * 2);
+    for (let i = 0; i < 9; i++) {
+      const hot = Math.random(), at = f.p.clone().add(scatter(hot < 0.3 ? 0.35 : 1).setY(0));
+      flames.emit(at, new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.6 + Math.random() * 1.6, (Math.random() - 0.5) * 0.3),
+        { life: 0.25 + Math.random() * 0.45, size: (0.05 + Math.random() * 0.13) * k, color: hot < 0.3 ? [1, 0.8, 0.3] : hot < 0.75 ? [1, 0.38, 0.03] : [0.7, 0.1, 0.01], gravity: -1.5 });
+    }
+    if (Math.random() < 0.35) puffs.emit(f.p.clone().setY(f.p.y + 0.9), new THREE.Vector3(0, 0.8, 0), { life: 1.8, size: 0.15, grow: 3, color: [0.08, 0.07, 0.06], a: 0.3, drag: 0.5 });
+    fireLight.position.copy(f.p).setY(f.p.y + 0.6); fireLight.intensity = 8 * k * (0.7 + Math.random() * 0.6);
     if (f.t > 0 && !me.ragdoll && Math.hypot(f.p.x - head.x, f.p.z - head.z) < 1.3) me.hp = Math.max(0, me.hp - 18 * dt);
   }
   while (fires[0]?.t <= 0) fires.shift();
@@ -2821,7 +2917,7 @@ function jolt(person, part, point, dir, power) {
   }
   for (const [name, weight] of Object.entries(JOLT[part] || {})) {
     const f = person.flinch[name] ||= { o: new THREE.Vector3(), v: new THREE.Vector3() };
-    f.v.addScaledVector(dir, power * weight * 0.8).clampLength(0, 3.5);
+    f.v.addScaledVector(dir, power * weight * 1.5).clampLength(0, 6);
   }
 }
 function applyJolt(person, j, dt) {
@@ -2863,6 +2959,7 @@ function applyHit(person, h) {
 function strike(found, dmg, dir, how) {
   const h = { t: 'hit', to: found.person.id, part: found.part, dmg: Math.round(dmg * found.mult * 0.45), blunt: !!how.blunt, cut: !!how.cut,
     big: !!how.big, power: how.power || 1, point: found.point.toArray(), dir: dir.toArray() };
+  if (how.blunt || how.cut) sound(how.blunt ? 'thud' : 'slash', found.point);
   applyHit(found.person, h);
   if (!found.person.spot) send(h);
 }
@@ -2873,13 +2970,16 @@ function updatePerson(person, pose, dt) {
   if (person === me || person.spot) {
     if (person.hp > 0 && !person.ragdoll) person.hp = Math.max(0, person.hp - bleeding.length * 0.22 * dt);
   }
-  const dead = person.hp <= 0;
-  if (dead && !person.ragdoll && person.j) {
+  person.stun = Math.max(0, (person.stun || 0) - dt);
+  const dead = person.hp <= 0, fallen = dead || person.stun > 0;
+  if (fallen && !person.ragdoll && person.j) {
     const hit = person.hit || { point: person.j.chest, dir: new THREE.Vector3(0, 0, 1) };
     person.ragdoll = makeRagdoll(person.j, hit.point, hit.dir, 2.5);
     person.down = 0;
   }
-  if (!dead && person.ragdoll) { person.ragdoll = null; clearWounds(person); person.limb = [100, 100, 100, 100]; person.flinch = {}; }
+  if (!fallen && person.ragdoll && person.knocked) { person.ragdoll = null; person.knocked = false; }
+  if (person.stun > 0) person.knocked = true;
+  if (!fallen && person.ragdoll) { person.ragdoll = null; clearWounds(person); person.limb = [100, 100, 100, 100]; person.flinch = {}; }
   if (person.ragdoll) {
     const r = person.ragdoll;
     person.down += dt;
@@ -3750,7 +3850,8 @@ function repair() {
   Object.assign(flight, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, vy: 0, throttle: 0, ix: 0, iy: 0, wreck: false, lostWing: false, resets: flight.resets + 1 });
   for (const d of debris.splice(0)) cityRoot.remove(d.g);
   for (const m of planeRoot.children) if (m.userData.orig) { m.geometry.attributes.position.array.set(m.userData.orig); m.geometry.attributes.position.needsUpdate = true; }
-  breaches.length = fires.length = 0;
+  breaches.length = fires.length = 0; holeCount = 0; for (const h of holeData) h.set(0, -99, 0, 0);
+  for (const c of chunks.splice(0)) c.m.removeFromParent();
   damaged = doorOpen = cabOpen = climbed = false; h = hv = spin = 0; resetIn = flip = 0; cool = 1; away = seat = null; rig.rotation.z = 0; crashSeen = flight.crashes;
   for (const f of [...wings, ...exits]) { planeRoot.add(f.g); f.g.position.set(0, 0, 0); f.g.quaternion.identity(); f.v = null; f.open = false; }
   for (const h of hullHoles.splice(0)) planeRoot.remove(h);
