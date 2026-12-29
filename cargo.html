@@ -45,7 +45,7 @@ document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fb8de);
-scene.fog = new THREE.Fog(0xbcd4e8, 250, 1700);
+scene.fog = new THREE.Fog(0xbcd4e8, 120, 580);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 2600);
 camera.position.y = 1.65;
@@ -60,15 +60,17 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x55504a, 0.8));
+const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x55504a, 1.5), alarmRed = new THREE.Color(0xff1400);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d8, 2);
 sun.position.set(30, 50, 20);
 scene.add(sun);
-for (const z of [-8, 4]) {
-  const lamp = new THREE.PointLight(0xfff4e0, 12, 14);
-  lamp.position.set(0, 3.8, z);
-  scene.add(lamp);
-}
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, far: 200 });
+renderer.shadowMap.enabled = true;
+renderer.xr.setFramebufferScaleFactor(1.2);
+renderer.xr.addEventListener('sessionstart', () => renderer.xr.getSession().updateTargetFrameRate?.(90).catch(() => {}));
 
 // ---------- Textures ----------
 function texture(base, draw, repeat = 1) {
@@ -572,14 +574,14 @@ function shapeGeo(s) {
   return g;
 }
 const round = (w, h, d, material, x, y, z, r = 0.04, parent = scene) =>
-  mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w * 0.49, h * 0.49, d * 0.49)), material, parent, x, y, z);
+  mesh(new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w * 0.49, h * 0.49, d * 0.49)), material, parent, x, y, z);
 const bar = (points, r, material, segments = 0, parent = scene) =>
-  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments || points.length * 4, r, 8), material, parent);
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments || points.length * 4, r, 5), material, parent);
 const smooth = (material, rings, sides = 24, parent = scene) => mesh(shapeGeo(loft(rings, sides)), material, parent);
 
 // [z, radius, height of the middle]
-const HULL = [[-19.2, 0.05, 2.3], [-18.9, 1.1, 2.25], [-18.2, 2.15, 2.1], [-17, 2.95, 2], [-14.5, 3.3, 1.9],
-  [22, 3.3, 1.9], [24, 2.85, 2.4], [27, 1.9, 3.2], [30, 0.75, 4.1], [31, 0.08, 4.4]];
+const HULL = [[-24, 0.05, 2.1], [-23.4, 0.7, 2.1], [-22, 1.5, 2.1], [-20, 2.35, 2.05], [-17, 3.05, 2], [-14.5, 3.3, 1.9],
+  [42, 3.3, 1.9], [44, 2.85, 2.4], [47, 1.9, 3.2], [50, 0.75, 4.1], [51, 0.08, 4.4]];
 function profile(z) {
   let i = 1;
   while (i < HULL.length - 1 && z > HULL[i][0]) i++;
@@ -595,14 +597,14 @@ const degrees = (x, y, z) => { const d = Math.atan2(y - profile(z)[1], x / WIDE)
 
 // every window: the angles and length of hull it covers
 const windows = [];
-for (const z of [-10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5, 16.5, 19.5]) for (const t of [[-16, 16], [164, 196]]) windows.push({ t, z: [z - 0.8, z + 0.8], side: true });
-for (const t of [[2, 50], [50, 90], [90, 130], [130, 178]]) windows.push({ t, z: [-19.1, -16.3] });
+for (const z of [-10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5, 16.5, 19.5, 22.5, 25.5, 28.5, 31.5, 34.5, 37.5]) for (const t of [[-16, 16], [164, 196]]) windows.push({ t, z: [z - 0.8, z + 0.8], side: true });
+for (const t of [[2, 50], [50, 90], [90, 130], [130, 178]]) windows.push({ t, z: [-22.6, -16.3] });
 for (const t of [[0, 42], [138, 180]]) windows.push({ t, z: [-16.1, -14.4] });
 const exitHole = (y, z) => Math.abs(z - 14) < 0.6 && y > -0.1 && y < 2.3;
 const windowAt = (deg, z) => windows.find((w) => z > w.z[0] && z < w.z[1] && deg > w.t[0] && deg < w.t[1]);
-const tailOpening = (y, z) => z > 22 && z < 27 && y < 2.7;
+const tailOpening = (y, z) => z > 42 && z < 47 && y < 2.7;
 
-const hullTex = texture('#dfe4e8', (g) => {
+const hullTex = texture('#99a1a9', (g) => {
   speckle(g, 2600, ['#00000009', '#ffffff18']);
   g.strokeStyle = '#8e979f'; g.lineWidth = 1.5; for (const y of [1, 128]) { g.strokeRect(1, y, 254, 127); }
   g.fillStyle = '#9aa3aa'; for (let i = 8; i < 256; i += 14) for (const [x, y] of [[i, 7], [i, 122], [7, i], [249, i]]) { g.beginPath(); g.arc(x, y, 1.5, 0, 7); g.fill(); }
@@ -613,7 +615,7 @@ const liningTex = texture('#8d9488', (g) => {
   g.strokeStyle = '#5f665b'; g.lineWidth = 2; for (let i = -256; i < 512; i += 42) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 256, 256); g.moveTo(i + 256, 0); g.lineTo(i, 256); g.stroke(); }
   g.fillStyle = '#454c42'; g.fillRect(0, 0, 256, 7); g.fillRect(0, 0, 7, 256);
 });
-const paint = new THREE.MeshStandardMaterial({ map: hullTex, roughness: 0.42, metalness: 0.3, side: THREE.DoubleSide });
+const paint = new THREE.MeshStandardMaterial({ map: hullTex, roughness: 0.16, metalness: 0.65, side: THREE.DoubleSide });
 const lining = new THREE.MeshStandardMaterial({ map: liningTex, roughness: 0.7, metalness: 0.25, side: THREE.DoubleSide });
 const metal = new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.35, metalness: 0.85 });
 const webbing = new THREE.MeshStandardMaterial({ color: 0x8f231d, roughness: 0.9 });
@@ -623,9 +625,9 @@ const lampGlow = new THREE.MeshBasicMaterial({ color: 0xfff2d8 });
 // the two skins of the hull, with holes for windows and the ramp
 function shell(out, material, inside) {
   const zs = new Set();
-  for (let z = -19.2; z < 31; z += 0.55) zs.add(+z.toFixed(2));
+  for (let z = -24; z < 51; z += 0.9) zs.add(+z.toFixed(2));
   for (const w of windows) w.z.forEach((z) => zs.add(z));
-  [22, 27, 31, 13.4, 14.6].forEach((z) => zs.add(z));
+  [-22, -20, -17, 42, 47, 51, 13.4, 14.6].forEach((z) => zs.add(z));
   const list = [...zs].sort((a, b) => a - b), N = 72, pos = [], uv = [], index = [];
   for (const z of list) for (let i = 0; i <= N; i++) { pos.push(...onHull(i * 5 - 90, z, out)); uv.push(i * 5 / 30, z / 1.5); }
   for (let r = 0; r + 1 < list.length; r++) for (let i = 0; i < N; i++) {
@@ -715,7 +717,7 @@ function shellCross(a, b) {
   let previous = a.clone(), was = side(a);
   for (let i = 1; i <= steps; i++) {
     const next = a.clone().lerp(b, i / steps), now = side(next);
-    if ((was < 0) !== (now < 0) && next.z > -20.2 && next.z < 31) {
+    if ((was < 0) !== (now < 0) && next.z > -24 && next.z < 51) {
       const point = previous.clone().lerp(next, was / (was - now));
       if (!tailOpening(point.y, point.z) && point.y > -0.05) {
         const normal = new THREE.Vector3(point.x, point.y - profile(point.z)[1], 0).normalize();
@@ -743,16 +745,16 @@ for (let z = -10.5; z <= 10.5; z += 3) for (const deg of [62, 118]) {
 }
 
 // ----- floor, rollers and tie-down rings -----
-solid(box(9.6, 0.18, 34.6, floorMat, 0, -0.09, 4.7));
+solid(box(9.6, 0.18, 54.6, floorMat, 0, -0.09, 14.7));
 for (const x of [-0.75, 0.75]) {
-  round(0.16, 0.015, 33, metal, x, 0.004, 5, 0.006);
-  for (let z = -11; z < 22; z += 0.5) mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 10), metal, scene, x, -0.015, z).rotation.z = Math.PI / 2;
+  round(0.16, 0.015, 53, metal, x, 0.004, 15, 0.006);
+  for (let z = -11; z < 42; z += 1) mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 10), metal, scene, x, -0.015, z).rotation.z = Math.PI / 2;
 }
-for (const x of [-2, 2]) for (let z = -5.5; z < 22; z += 1.5) mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 16), metal, scene, x, 0.012, z).rotation.x = Math.PI / 2;
-for (const x of [-3.9, 3.9]) box(0.07, 0.012, 33, hazard, x, 0.006, 5);
+for (const x of [-2, 2]) for (let z = -5.5; z < 42; z += 1.5) mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 16), metal, scene, x, 0.012, z).rotation.x = Math.PI / 2;
+for (const x of [-3.9, 3.9]) box(0.07, 0.012, 53, hazard, x, 0.006, 15);
 
 // ----- folding troop seats with red webbing -----
-for (const s of [-1, 1]) for (let z = -4.6; z < 21.5; z += 0.75) {
+for (const s of [-1, 1]) for (let z = -4.6; z < 41.5; z += 0.75) {
   if (Math.abs(z - 14) < 0.9) continue;
   seats.push([s * 4.45, 0.49, z]);
   if (s < 0 && z > -2 && z < 1) continue;
@@ -877,18 +879,15 @@ for (const x of [-1.15, 1.15]) {
   round(0.11, 0.07, 0.05, metal, 0, -0.045, -0.02, 0.02, yoke);
 }
 // cockpit window posts
-for (const deg of [2, 50, 90, 130, 178]) bar([-19, -18.4, -17.6, -16.9, -16.3].map((z) => onHull(deg, z, 0.02)), 0.028, black, 16);
+for (const deg of [2, 50, 90, 130, 178]) bar([-22.6, -21, -19.5, -18, -16.3].map((z) => onHull(deg, z, 0.02)), 0.028, black, 16);
 for (const z of [-16.3]) bar(arc(z, 2, 178, 0.02, 5), 0.035, black, 40);
-const deckLamp = new THREE.PointLight(0xdfe8ff, 5, 8);
-deckLamp.position.set(0, 4.3, -15.2);
-scene.add(deckLamp);
 
 // ----- rear ramp: lifts shut when the plane moves -----
-const rampPivot = moving(0, 0, 22);
+const rampPivot = moving(0, 0, 42);
 const ramp = solid(box(8.4, 0.14, Math.hypot(6, 1.5), floorMat, 0, -0.82, 3, rampPivot));
 ramp.rotation.x = Math.atan2(1.5, 6);
 for (const s of [-1, 1]) bar([[s * 2.95, 0.02, 0], [s * 2.95, -1.45, 6]], 0.08, metal, 2, rampPivot);
-const rearWall = moving(0, 0, 22.02);
+const rearWall = moving(0, 0, 42.02);
 rearWall.visible = false;
 { // a round bulkhead filling the back of the hold
   const shape = new THREE.Shape();
@@ -919,7 +918,7 @@ function button(x, y, z, press, axis, r = 0.09, off = red, label = '') {
   return cap;
 }
 let doorOpen = false;
-button(4.6, 1.25, 21.7, () => { doorOpen = !doorOpen; sendDoors(); }, [0, 0, -1], 0.09, red, 'BAY DOOR');
+button(4.6, 1.25, 41.7, () => { doorOpen = !doorOpen; sendDoors(); }, [0, 0, -1], 0.09, red, 'BAY DOOR');
 let cabOpen = false;
 const cabDoor = moving(0, 0, 0);
 round(1.4, 2.1, 0.08, metal, -1.5, 3.17, -12, 0.05, cabDoor);
@@ -946,7 +945,12 @@ const exits = [-1, 1].map((s) => {
   button(s * 5.4, 1.25, 12.9, () => { e.open = !e.open; sendDoors(); }, [-s, 0, 0], 0.09, red, 'EXIT');
   return e;
 });
-for (const s of [-1, 1]) bar([-15, -5, 5, 15, 22].map((z) => onHull(s > 0 ? 22 : 158, z, 0.11)), 0.07, mat(null, 0.4, 0.3, 0x14365c), 40);
+for (const s of [-1, 1]) bar([-15, -5, 5, 15, 25, 35, 42].map((z) => onHull(s > 0 ? 22 : 158, z, 0.11)), 0.07, mat(null, 0.4, 0.3, 0x14365c), 40);
+const strip = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d8, emissiveIntensity: 1.2 });
+for (let z = -10; z < 41; z += 3) for (const x of [-1.6, 1.6]) box(0.16, 0.04, 1.8, strip, x, 5.02, z);
+for (const [s, c] of [[-1, 0xff2020], [1, 0x20ff50]]) box(0.2, 0.14, 0.4, new THREE.MeshStandardMaterial({ color: c, emissive: c }), s * 21.6, 5.7, 1.1);
+for (const z of [-9, 9, 24, 37]) box(0.06, 0.7, 0.5, black, 0, 5.55, z);
+for (const s of [-1, 1]) bar([[s * 2.1, 2, -21], [s * 2.5, 2, -21.3], [s * 2.5, 2, -22]], 0.04, metal, 8);
 const wings = [];
 const wingRing = (x, y, z, chord, thick) => ({ c: [x, y, z], a: [0, 0, chord], b: [0, thick, 0], n: 1.6 });
 for (const s of [-1, 1]) {
@@ -967,16 +971,25 @@ for (const s of [-1, 1]) {
         ({ c: [c * r, t * r, 0], a: [-t * w, c * w, i * 0.015], b: [0, 0, h] })), 12, prop);
     }
   }
-  smooth(paint, [wingRing(s * 0.3, 4.6, 28.4, 1.7, 0.2), wingRing(s * 8, 4.9, 30.2, 0.9, 0.08)], 24);
+  smooth(paint, [wingRing(s * 0.3, 4.6, 48.4, 1.7, 0.2), wingRing(s * 8, 4.9, 50.2, 0.9, 0.08)], 24);
   for (const z of [-2, 0, 2]) {
     mesh(new THREE.TorusGeometry(0.42, 0.2, 14, 28), black, scene, s * 5.5, -0.88, z).rotation.y = Math.PI / 2;
     mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 20), metal, scene, s * 5.5, -0.88, z).rotation.z = Math.PI / 2;
   }
   smooth(paint, [[-3.6, 0.3], [-2.8, 0.75], [2.8, 0.75], [3.6, 0.3]].map(([z, r]) => ({ c: [s * 5.2, 0.1, z], a: [r * 0.8, 0, 0], b: [0, r, 0] })), 24);
 }
-smooth(paint, [[4.2, 3.4, 26.6], [7.4, 2.4, 28.6], [10.2, 1.3, 30.2]].map(([y, chord, z]) => ({ c: [0, y, z], a: [0, 0, chord / 1.4], b: [0.22 * chord / 3.4, 0, 0], n: 1.6 })), 28);
+smooth(paint, [[4.2, 3.4, 46.6], [7.4, 2.4, 48.6], [10.2, 1.3, 50.2]].map(([y, chord, z]) => ({ c: [0, y, z], a: [0, 0, chord / 1.4], b: [0.22 * chord / 3.4, 0, 0], n: 1.6 })), 28);
 
 // draw the fixed parts of the plane in as few pieces as possible, so the headset keeps up
+const BOXES = [];
+for (const o of scene.children.slice(planeStart)) {
+  if (!o.isMesh || !(o.geometry instanceof THREE.BoxGeometry || o.geometry instanceof THREE.CylinderGeometry)) continue;
+  const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+  const stair = c.x < -0.6 && c.z < -7 && c.z > -12.3 && b.max.y <= 2.3;
+  if (!stair && b.max.y - b.min.y > 0.03) BOXES.push(b);
+}
+for (const [a, b] of [[-6, -2.2], [-0.8, 6]]) BOXES.push(new THREE.Box3(new THREE.Vector3(a, 2.15, -12.08), new THREE.Vector3(b, 5.2, -11.92)));
+const doorBox = new THREE.Box3(new THREE.Vector3(-2.2, 2.15, -12.06), new THREE.Vector3(-0.8, 4.2, -11.94));
 function mergeStill() {
   scene.updateMatrixWorld(true);
   const keep = new Set([...world, ...panes.map((p) => p.m)]), lists = new Map(), used = [];
@@ -997,26 +1010,27 @@ mergeStill();
 const planeRoot = new THREE.Group();
 planeRoot.matrixAutoUpdate = false;
 mesh(new THREE.SphereGeometry(0.25, 20, 10, 0, 6.3, 0, 1.6), mat(null, 0.2, 0.2, 0xcc1008), scene, 0, 5.28, 2);
+for (const o of scene.children.slice(planeStart)) if (o.material === paint) o.castShadow = true;
 planeRoot.add(...scene.children.slice(planeStart), ...scene.children.filter((o) => o.isPointLight));
 scene.add(planeRoot);
 
 // ---------- Where you can stand (feet = how high you are now, so you can jump onto things) ----------
 function floorAt(x, z, feet = 0) {
   const ax = Math.abs(x);
-  if (flying() && (z >= 28 || ax >= 6.1 || z <= -21)) return null;
+  if (flying() && (z >= 48 || ax >= 6.1 || z <= -25)) return null;
   if (feet > 1.5 && z > -12.25 && z < -11.75 && (!cabOpen || x < -2.2 || x > -0.8)) return null;
   for (const e of exits) if (e.open && x * e.s > 4.2 && x * e.s < 7.3 && Math.abs(z - 14) < 0.55) return flying() ? feet : x * e.s < 5.8 ? 0 : -1.5;
-  if (ax < 4.2 && z >= 22 && z <= 28) {
-    if (closed > 0.5) return z > 22.3 && feet < -0.5 ? -1.5 : null;
-    return flying() && z > 27.4 ? null : -1.5 * (z - 22) / 6;
+  if (ax < 4.2 && z >= 42 && z <= 48) {
+    if (closed > 0.5) return z > 42.3 && feet < -0.5 ? -1.5 : null;
+    return flying() && z > 47.4 ? null : -1.5 * (z - 42) / 6;
   }
-  if (ax < 4.35 && z >= -16.9 && z < 22) {
+  if (ax < 4.35 && z >= -16.9 && z < 42) {
     for (const [cx, cz, c] of crates) if (Math.abs(x - cx) < c / 2 + 0.14 && Math.abs(z - cz) < c / 2 + 0.14) return feet >= c - 0.22 ? c : null;
     if (z < -12) return ax < 0.4 && z < -16 ? null : 2.2;
     if (x > -2.36 && x < -0.64 && z < -7) return 2.2 * (-7 - z) / 5;
     return 0;
   }
-  if (ax < 6.1 && z > -21 && z < 22) return null;
+  if (ax < 6.1 && z > -21 && z < 42) return null;
   if (ax >= 100 || Math.abs(z) >= 100) return null;
   const c = Math.cos(flight.yaw), n = Math.sin(flight.yaw);
   return cityHit(flight.x + x * c + z * n, -1, flight.z - x * n + z * c) ? null : -1.5;
@@ -1090,18 +1104,17 @@ function buildTile() {
   const block = (list, color) => many(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), list,
     (d, [x, y, z, w, h, l]) => { d.position.set(x, GROUND + y, z); d.scale.set(w, h, l); });
   block(roofs, 0x45464a);
-  block(units, 0x8a8d90);
   many(new THREE.IcosahedronGeometry(3, 1), new THREE.MeshStandardMaterial({ color: 0x3f7a38, roughness: 0.95, flatShading: true }), trees,
     (d, [x, z, s]) => { d.position.set(x, GROUND + 3 * s, z); d.scale.set(s, s * 1.2, s); });
   const colours = [0xd23c32, 0x2f62c4, 0xe8e8e4, 0x26282c, 0xe0b428].map((c) => new THREE.Color(c));
-  for (let n = 0; n < 420; n++) {
+  for (let n = 0; n < 110; n++) {
     const alongX = n % 2, d = rnd() < 0.5 ? 1 : -1, line = -600 + 80 * Math.floor(rnd() * 15), at = -600 + rnd() * 1200;
     cars.push({ x: alongX ? (Math.abs(at) < 45 ? at + 90 : at) : line, z: alongX ? line : at, dx: alongX ? d : 0, dz: alongX ? 0 : d, v: 7 + rnd() * 9, c: rnd(), rx: 1e4, rz: 0, a: 0 });
   }
   const part = (w, h, l, y, z = 0) => new THREE.BoxGeometry(w, h, l).translate(0, y, z);
-  const wheels = [-1, 1].flatMap((i) => [-1.4, 1.4].map((z) => new THREE.CylinderGeometry(0.38, 0.38, 0.25, 10).rotateZ(Math.PI / 2).translate(i * 0.95, -0.42, z)));
-  for (const [geo, color, paintIt] of [[mergeGeometries([part(2, 0.65, 4.5, -0.05), part(1.75, 0.12, 2, 0.95, 0.3)]), 0xffffff, true], [mergeGeometries([part(1.7, 0.6, 2.3, 0.58, 0.3), ...wheels]), 0x151a20, false]]) {
-    many(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.5 }), cars,
+  const wheels = [-1, 1].flatMap((i) => [-1.4, 1.4].map((z) => new THREE.CylinderGeometry(0.38, 0.38, 0.25, 6).rotateZ(Math.PI / 2).translate(i * 0.95, -0.42, z)));
+  for (const [geo, color, paintIt] of [[mergeGeometries([part(2, 0.65, 4.5, -0.05), part(1.75, 0.12, 2, 0.95, 0.3)]), 0xffffff, true], [mergeGeometries([part(1.7, 0.6, 2.3, 0.58, 0.3), ...wheels]), 0x151a20, false], [new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2).scale(1.5, 1, 2.8).translate(0, -0.77, 0), 0, false]]) {
+    many(geo, color ? new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.5 }) : new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false }), cars,
       (d, car, m, i) => { if (paintIt) m.setColorAt(i, colours[Math.floor(car.c * 5)]); });
     traffic.push({ m: tile.children.at(-1), cars });
   }
@@ -1116,6 +1129,7 @@ function buildTile() {
   }, 15);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(TILE, TILE).rotateX(-Math.PI / 2), mat(streets, 0.95, 0));
   ground.position.y = GROUND - 0.02;
+  ground.receiveShadow = true;
   tile.add(ground);
   const strip = texture('#45474c', (g) => {
     speckle(g, 5000, ['#00000035', '#ffffff16']);
@@ -1131,17 +1145,18 @@ function buildTile() {
   const puffs = [];
   for (let c = 0; c < 9; c++) {
     const x = -600 + rnd() * 1200, y = 330 + rnd() * 140, z = -600 + rnd() * 1200;
-    for (let k = 0; k < 7; k++) puffs.push(new THREE.IcosahedronGeometry(14 + rnd() * 20, 2).scale(1.4, 0.55, 1.2).translate(x + (rnd() - 0.5) * 90, y + rnd() * 10, z + (rnd() - 0.5) * 60));
+    for (let k = 0; k < 7; k++) puffs.push(new THREE.IcosahedronGeometry(14 + rnd() * 20, 1).scale(1.4, 0.55, 1.2).translate(x + (rnd() - 0.5) * 90, y + rnd() * 10, z + (rnd() - 0.5) * 60));
   }
   tile.add(new THREE.Mesh(mergeGeometries(puffs), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x777f8a, transparent: true, opacity: 0.75, depthWrite: false })));
   return tile;
 }
 const firstTile = buildTile();
-const tiles = Array.from({ length: 9 }, (_, i) => { const t = i ? firstTile.clone() : firstTile; cityRoot.add(t); return t; });
+const tiles = Array.from({ length: 4 }, (_, i) => { const t = i ? firstTile.clone() : firstTile; cityRoot.add(t); return t; });
 for (const t of tiles.slice(1)) for (const { m } of traffic) t.children[firstTile.children.indexOf(m)].instanceMatrix = m.instanceMatrix;
+const carDummy = new THREE.Object3D();
 function drive(dt) {
   if (!traffic.length) return;
-  const o = new THREE.Object3D();
+  const o = carDummy;
   traffic[0].cars.forEach((c, i) => {
     const axis = c.dx ? 'x' : 'z', dir = c.dx || c.dz, k = (c[axis] + 600) / 80, next = k + dir * c.v * dt / 80;
     if (Math.floor(k) !== Math.floor(next)) { // at a junction: carry on or turn, never onto the runway
@@ -1657,6 +1672,12 @@ function skeleton(body, pose, dt) {
     Object.assign(j, { ['sh' + i]: shoulder, ['el' + i]: elbow, ['ha' + i]: wrist, ['hp' + i]: hip,
       ['kn' + i]: joint(hip, ankle, leg * 0.51, leg * 0.49, forward), ['an' + i]: ankle });
   });
+  for (const i of [0, 1]) for (const n of ['el' + i, 'ha' + i]) {
+    const p = j[n], a = j.pelvis, ab = j.neck.clone().sub(a);
+    const near = a.clone().addScaledVector(ab, Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / ab.lengthSq())));
+    const out = p.clone().sub(near);
+    if (out.lengthSq() > 1e-6 && out.length() < 0.19) p.copy(near).add(out.setLength(0.19));
+  }
   return { j, q };
 }
 function basis(up, right) {
@@ -2472,7 +2493,7 @@ function particleSystem(max, blending) {
 }
 const flames = particleSystem(900, THREE.AdditiveBlending), puffs = particleSystem(400, THREE.NormalBlending);
 const muzzleLight = new THREE.PointLight(0xffa040, 0, 11);
-scene.add(muzzleLight);
+
 const scatter = (n) => new THREE.Vector3().randomDirection().multiplyScalar(Math.random() * n);
 function muzzleFire(at, dir) {
   const ahead = (k) => at.clone().addScaledVector(dir, k);
@@ -3197,14 +3218,14 @@ function turnView(a) { rig.position.sub(head).applyAxisAngle(UP, a).add(head); r
 function boarding() {
   camera.getWorldPosition(head);
   if (!away) {
-    if (seat || climb[0] || climb[1] || !flying() || !(Math.abs(head.x) > 6.4 || head.z > 29 || head.z < -22 || (floor < -0.6 && !(head.z > 22 && head.z < 28)))) return;
+    if (seat || climb[0] || climb[1] || !flying() || !(Math.abs(head.x) > 6.4 || head.z > 49 || head.z < -25 || (floor < -0.6 && !(head.z > 42 && head.z < 48)))) return;
     const w = new THREE.Vector3(head.x, floor, head.z).applyMatrix4(placeOf());
     away = new THREE.Matrix4().makeTranslation(-w.x, 0, -w.z);
     turnView(flight.yaw); shift(-head.x, w.y - floor, -head.z);
     floor = shown = w.y; rise = 0; climbed = true; flip = rig.rotation.z = 0;
   } else if (flight.speed < 1 && flight.y < 0.1) {
     const p = new THREE.Vector3(head.x, floor, head.z).applyMatrix4(away.clone().invert()).applyMatrix4(placeOf().invert());
-    if (Math.abs(p.x) > 5 || p.z < -16 || p.z > 27 || p.y < -0.4 || p.y > 3) return;
+    if (Math.abs(p.x) > 5 || p.z < -16 || p.z > 47 || p.y < -0.4 || p.y > 3) return;
     turnView(-flight.yaw); shift(p.x - head.x, p.y - floor, p.z - head.z);
     floor = shown = p.y; away = null; climbed = false;
   }
@@ -3247,7 +3268,7 @@ function special(dt) {
     }
   });
   // upside down: anyone not strapped in or holding on rolls over onto the ceiling
-  const can = !away && !seat && !climbed && Math.abs(head.x) < 5 && head.z < 22 && head.z > -12;
+  const can = !away && !seat && !climbed && Math.abs(head.x) < 5 && head.z < 42 && head.z > -12;
   const g = can && flying() ? Math.cos(flight.roll) * Math.cos(flight.pitch) : 1;
   const span = Math.max(0.1, 4.9 - floor), was = flip;
   if (!can) h = hv = 0;
@@ -3269,8 +3290,41 @@ function special(dt) {
   camera.getWorldQuaternion(headQ);
   return seat || held || flip > 0;
 }
+let inHull = true, crouch = 0, crouching = false, stickWas = false;
+const BODY = 0.2;
+function pushOut(b, lo, hi) {
+  if (b.max.y <= lo || b.min.y >= hi) return;
+  const cx = Math.min(b.max.x, Math.max(b.min.x, head.x)), cz = Math.min(b.max.z, Math.max(b.min.z, head.z));
+  const dx = head.x - cx, dz = head.z - cz, d = Math.hypot(dx, dz);
+  if (d >= BODY) return;
+  if (d > 1e-4) return shift(dx / d * (BODY - d), 0, dz / d * (BODY - d));
+  const l = head.x - b.min.x, r = b.max.x - head.x, n = head.z - b.min.z, f = b.max.z - head.z, m = Math.min(l, r, n, f);
+  shift(m === l ? -l - BODY : m === r ? r + BODY : 0, 0, m === n ? -n - BODY : m === f ? f + BODY : 0);
+}
+function resolve() {
+  if (seat || away || me.ragdoll || flip) return;
+  camera.getWorldPosition(head);
+  const lo = floor + 0.32, hi = head.y + 0.1;
+  for (const b of BOXES) pushOut(b, lo, hi);
+  if (!cabOpen) pushOut(doorBox, lo, hi);
+  const [rad, cy] = profile(head.z), gate = (head.z > 41.5 && closed < 0.5) || (Math.abs(head.z - 14) < 0.5 && exits.some((e) => e.open && e.s * head.x > 0));
+  if (gate || head.z < -22 || head.z > 42) return;
+  for (const y of [lo, hi]) {
+    if (Math.abs(y - cy) >= rad) continue;
+    const half = WIDE * Math.sqrt(rad * rad - (y - cy) ** 2) - BODY, side = Math.sign(head.x) || 1;
+    if (inHull && Math.abs(head.x) > half) shift(side * half - head.x, 0, 0);
+    else if (!inHull && Math.abs(head.x) < half + 0.4) shift(side * (half + 0.4) - head.x, 0, 0);
+  }
+  const roof = cy + rad - 0.15;
+  if (inHull && head.y > roof) shift(0, roof - head.y, 0);
+  inHull = Math.abs(head.x) < WIDE * rad && head.y < cy + rad;
+}
 function move(dt) {
-  if (special(dt)) return;
+  const stick = !!keys.KeyC || !![...(renderer.xr.getSession()?.inputSources ?? [])].find((p) => p.handedness === 'left')?.gamepad?.buttons[3]?.pressed;
+  if (stick && !stickWas) crouching = !crouching;
+  stickWas = stick;
+  crouch += ((crouching && !seat && !me.ragdoll ? 1 : 0) - crouch) * Math.min(1, 8 * dt);
+  if (special(dt)) { resolve(); return; }
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   let turn = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), jump = !!keys.Space;
   const dead = (v = 0) => (Math.abs(v) < 0.15 ? 0 : v);
@@ -3298,7 +3352,7 @@ function move(dt) {
   if (moving > 0.2 && !airborne) gait += dt * 7;
   // a hurt leg slows you and dips as you put weight on it
   const limp = crawl ? 0 : Math.max(0, (70 - worst) / 70);
-  const speed = crawl ? 0.7 : 3.3 * (0.35 + 0.65 * (leftLeg + rightLeg) / 200) * (1 - limp * 0.5 * Math.max(0, Math.sin(gait)));
+  const speed = (1 - 0.5 * crouch) * (crawl ? 0.7 : 3.3 * (0.35 + 0.65 * (leftLeg + rightLeg) / 200) * (1 - limp * 0.5 * Math.max(0, Math.sin(gait))));
   const step = new THREE.Vector3(mx, 0, mz).clampLength(0, me.ragdoll ? 0 : 1).applyAxisAngle(UP, yaw).multiplyScalar(speed * dt);
   // try each axis on its own so you slide along walls
   for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
@@ -3329,8 +3383,9 @@ function move(dt) {
   // falling to your knees: your view comes down to crawling height
   const headHeight = head.y - rig.position.y;
   sink += ((crawl && !me.ragdoll ? Math.max(0, headHeight - 0.75) : 0) - sink) * Math.min(1, 3.5 * dt);
-  rig.position.y = shown - sink - limp * 0.11 * Math.max(0, Math.sin(gait)) * moving;
+  rig.position.y = shown - crouch * 0.65 - sink - limp * 0.11 * Math.max(0, Math.sin(gait)) * moving;
   rig.updateMatrixWorld(true);
+  resolve();
   camera.getWorldPosition(head);
   camera.getWorldQuaternion(headQ);
 }
@@ -3372,12 +3427,13 @@ function myPose() {
 const PIVOT = new THREE.Vector3(0, 1.9, 0);
 const attitude = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(flight.pitch, flight.yaw, -flight.roll, 'YXZ'));
 const toWorld = (p, q = attitude()) => p.clone().sub(PIVOT).applyQuaternion(q).add(PIVOT).add(new THREE.Vector3(flight.x, flight.y, flight.z));
-const HULL_POINTS = [[0, 2.3, -19.2]];
-for (const z of [-17, -13, -9, -5, -1, 3, 7, 11, 15, 19, 23, 27]) for (const d of [-90, 0, 90, 180]) HULL_POINTS.push(onHull(d, z, 0.1));
-for (const s of [-1, 1]) HULL_POINTS.push([s * 7, 4, -2], [s * 12, 4, -1], [s * 17, 5.5, 0.5], [s * 21.5, 5.7, 1], [s * 8, 4.9, 30]);
-HULL_POINTS.push([0, 10.2, 30]);
+const HULL_POINTS = [[0, 2.1, -24]];
+for (const z of [-17, -13, -9, -5, -1, 3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47]) for (const d of [-90, 0, 90, 180]) HULL_POINTS.push(onHull(d, z, 0.1));
+for (const s of [-1, 1]) HULL_POINTS.push([s * 7, 4, -2], [s * 12, 4, -1], [s * 17, 5.5, 0.5], [s * 21.5, 5.7, 1], [s * 8, 4.9, 50]);
+HULL_POINTS.push([0, 10.2, 50]);
 HULL_POINTS.forEach((p, i) => { HULL_POINTS[i] = new THREE.Vector3(...p); });
 let safe = null;
+const scratch = new THREE.Vector3();
 const gone = (p) => Math.abs(p.x) > 6.5 && p.z < 10 && wings.some((w) => w.v && w.s === Math.sign(p.x));
 const ease = (value, target, rate, dt) => value + (target - value) * Math.min(1, rate * dt);
 const limit = (v, a = -1, b = 1) => Math.min(b, Math.max(a, v));
@@ -3385,7 +3441,7 @@ let remoteControl = 0, idle = 0, crashSeen = 0, crashFlash = 0, closed = 1;
 
 let hitAt = null, cool = 0, vr = 0, vp = 0, damaged = false, siren = null;
 const beaconMat = new THREE.MeshStandardMaterial({ color: 0x8a0d08, emissive: 0xff1400, emissiveIntensity: 0, roughness: 0.2 });
-const alarmLights = [-13, -3, 8].map((z) => { const l = new THREE.PointLight(0xff1400, 0, 14); l.position.set(0, 4.7, z); planeRoot.add(l); mesh(new THREE.SphereGeometry(0.17, 20, 10, 0, 6.3, 0, 1.6), beaconMat, planeRoot, 0, 5.08, z).rotation.x = Math.PI; return l; });
+for (const z of [-8, 6, 20, 34]) mesh(new THREE.SphereGeometry(0.17, 12, 6, 0, 6.3, 0, 1.6), beaconMat, planeRoot, 0, 5.08, z).rotation.x = Math.PI;
 let resetIn = 0;
 function crash(p = null) {
   if ((p && p.z < -18) || (!p && flight.pitch < -0.15)) resetIn ||= 1.2;
@@ -3573,7 +3629,7 @@ let gale = null;
 function blow(dt) {
   const holes = panes.filter((p) => p.hp <= 0).map((p) => [p.middle.x, p.middle.z, 1.5, p.middle.y]);
   for (const e of exits) if (e.open) holes.push([e.s * 5.6, 14, 4.5, 1.2]);
-  if (closed < 0.5) holes.push([0, 27, 4.5, 1]);
+  if (closed < 0.5) holes.push([0, 47, 4.5, 1]);
   const force = flying() && holes.length ? Math.min(1, flight.speed / 60) : 0;
   if (audio && !gale) {
     const src = audio.createBufferSource(), band = audio.createBiquadFilter(), loud = audio.createGain(), tone = audio.createOscillator(), soft = audio.createGain();
@@ -3615,7 +3671,7 @@ function updateFlight(dt) {
     let low = 0, lowAt = null, hit = null;
     for (const p of HULL_POINTS) {
       if (gone(p)) continue;
-      const w = toWorld(p, q);
+      const w = scratch.copy(p).sub(PIVOT).applyQuaternion(q).add(PIVOT); w.x += flight.x; w.y += flight.y; w.z += flight.z;
       if (cityHit(w.x, w.y, w.z)) { hit = p; break; }
       if (w.y - GROUND < low) { low = w.y - GROUND; lowAt = p; }
     }
@@ -3633,12 +3689,12 @@ function updateFlight(dt) {
     damage();
     crashFlash = 2.5;
     holding[0] = holding[1] = null;
-    sound('shotgun'); sound('glass');
+    if (!away) { sound('shotgun'); sound('glass'); }
     for (let i = 0; i < 120; i++) flames.emit(new THREE.Vector3((Math.random() - 0.5) * 12, Math.random() * 4, -20 + Math.random() * 34), scatter(3),
       { life: 0.5 + Math.random() * 1.5, size: 0.3 + Math.random() * 0.5, color: [1, 0.45, 0.1], gravity: -1 });
     for (let i = 0; i < 60; i++) puffs.emit(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 3, head.z - 3 + Math.random() * 6), scatter(1),
       { life: 2 + Math.random() * 2, size: 0.3, grow: 3, color: [0.15, 0.14, 0.13], a: 0.3, drag: 1 });
-    if (!me.ragdoll) me.hp = Math.max(8, me.hp - 30);
+    if (!me.ragdoll && !away) me.hp = Math.max(8, me.hp - 30);
     pulseHand(null, 1, 400);
   }
   crashFlash -= dt;
@@ -3649,8 +3705,8 @@ function updateFlight(dt) {
   cityRoot.matrixWorldNeedsUpdate = planeRoot.matrixWorldNeedsUpdate = true;
   if (away) skyRoot.quaternion.identity(); else skyRoot.quaternion.copy(q).invert();
   const cx = away ? -away.elements[12] : flight.x, cz = away ? -away.elements[14] : flight.z;
-  const bx = Math.round(cx / TILE) * TILE, bz = Math.round(cz / TILE) * TILE;
-  tiles.forEach((t, i) => t.position.set(bx + (i % 3 - 1) * TILE, 0, bz + (Math.floor(i / 3) - 1) * TILE));
+  const bx = Math.floor(cx / TILE) * TILE, bz = Math.floor(cz / TILE) * TILE;
+  tiles.forEach((t, i) => t.position.set(bx + (i % 2) * TILE, 0, bz + Math.floor(i / 2) * TILE));
   for (const d of dummies) d.body.group && (d.body.group.visible = !away);
 
   // ramp, rear wall, propellers, controls
@@ -3675,12 +3731,13 @@ function updateFlight(dt) {
   if (resetIn > 0 && (resetIn -= dt) <= 0) { resetIn = 0; if (mine || isHost || !hostConn?.open) repair(); }
   drive(dt);
   const beat = damaged && performance.now() % 900 < 450;
-  const pulse = damaged ? Math.sin(performance.now() / 160) ** 4 : 0;
-  for (const l of alarmLights) l.intensity = 40 * pulse;
+  const pulse = damaged && !away ? Math.sin(performance.now() / 160) ** 4 : 0;
+  hemi.color.setHex(0xcfe4ff).lerp(alarmRed, pulse);
+  hemi.groundColor.setHex(0x55504a).lerp(alarmRed, pulse);
   beaconMat.emissiveIntensity = 4 * pulse;
   if (damaged && audio) {
     if (!siren) { siren = [audio.createOscillator(), audio.createGain()]; siren[0].type = 'square'; siren[0].connect(siren[1]).connect(audio.destination); siren[0].start(); }
-    siren[0].frequency.value = beat ? 880 : 620; siren[1].gain.value = 0.05;
+    siren[0].frequency.value = beat ? 880 : 620; siren[1].gain.value = away ? 0 : 0.05;
   }
   rampPivot.rotation.x = -closed * 1.3;
   rearWall.visible = closed > 0.03;
@@ -3707,7 +3764,7 @@ function updateFlight(dt) {
 }
 // once the plane moves, everything and everyone has to be inside
 function leaveOutside() {
-  const outside = (p) => Math.abs(p.x) > 5.1 || p.z > 21.9 || p.y < -0.3;
+  const outside = (p) => Math.abs(p.x) > 5.1 || p.z > 41.9 || p.y < -0.3;
   for (const item of [...items]) if (outside(item.m.position)) removeItem(item.id);
   for (const s of stains) if (outside(s.position)) s.scale.setScalar(0);
 }
