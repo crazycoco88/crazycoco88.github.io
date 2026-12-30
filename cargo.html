@@ -4516,6 +4516,8 @@ function receive(m) {
   if (m?.t === 'boom') { if (nums(m.p, 3) && Number.isFinite(m.s)) planeBlast(new THREE.Vector3(...m.p), Math.min(1.2, m.s)); return; }
   if (m?.t === 'msl') { if (Number.isInteger(m.k) && Number.isFinite(m.v) && nums(m.s, 6)) fireMissile(new THREE.Vector3(...m.s.slice(0, 3)), new THREE.Vector3(...m.s.slice(3)), m.k, m.v, false); return; }
   if (m?.t === 'jethit') { if (Number.isFinite(m.d)) { if (m.to === -1) { if (isHost) hurtPlane(m.d, nums(m.p, 3) ? new THREE.Vector3(...m.p) : undefined); } else if (m.to === myNumber) { if (m.body) { if (ride2 && Number.isFinite(m.body)) me.hp = Math.max(0, me.hp - m.body); } else hurtJet(m.d, m.pt); } } return; }
+  if (m?.t === 'rail') { if (nums(m.a, 3) && nums(m.b, 3)) railBeam(m); return; }
+  if (m?.t === 'gouge') { const j = m.k === myNumber ? ride2 : remoteJets.get(m.k); if (!j) return; if (m.ram) { if (j === ride2) wreck(j); } else if (m.glass) crackCanopy(j); else if (nums(m.p, 3) && Number.isFinite(m.r)) blast(j, m.p, Math.min(2, m.r)); return; }
   if (m?.t === 'jets') { if (!isHost && Number.isFinite(m.h)) setHurt(m.h); return; }
   if (m?.t === 'shot') {
     if (!nums(m.from, 3) || !Array.isArray(m.dirs) || !SPEED[m.kind]) return;
@@ -4595,7 +4597,7 @@ $('host').onclick = async () => {
     conns.set(c.peer, c);
     c.send({ t: 'welcome', n: c.number, id: c.peer });
     c.on('data', (m) => {
-      if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom', 'claim', 'c4', 'tur', 'sweep'].includes(m?.t)) return;
+      if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom', 'claim', 'c4', 'tur', 'sweep', 'rail', 'gouge'].includes(m?.t)) return;
       m.id = c.peer; m.n = c.number;
       receive(m);
       for (const [id, other] of conns) if (id !== c.peer) post(other, m);
@@ -6357,7 +6359,7 @@ function decorate(g, type) { // access panels, screws and louvres, only where al
   if (hullDetail[type]) mesh(hullDetail[type].clone(), std(type === 'sr' ? 0x1c2028 : type === 'b2' ? 0x333945 : 0x767f8b, 0.3, 1), g);
 }
 function jetHoles(g) { // lets damage bite jagged chunks out of this jet's skin
-  const uHole = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uCut = { value: new THREE.Vector2(999, 999) };
+  const uHole = { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uCut = { value: new THREE.Vector2(999, 999) };
   g.userData.cut = uCut.value;
   for (const o of g.children) {
     if (!o.isMesh || o.material.transparent) continue;
@@ -6366,14 +6368,14 @@ function jetHoles(g) { // lets damage bite jagged chunks out of this jet's skin
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uHole = uHole; sh.uniforms.uCut = uCut;
       sh.vertexShader = 'varying vec3 vJ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = position;');
-      sh.fragmentShader = 'uniform vec4 uHole[4];\nuniform vec2 uCut;\nvarying vec3 vJ;\n' + sh.fragmentShader
+      sh.fragmentShader = 'uniform vec4 uHole[8];\nuniform vec2 uCut;\nvarying vec3 vJ;\n' + sh.fragmentShader
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           float burnt = 9.0;
           float jag = 0.3 * sin(vJ.z * 7.0) * sin(vJ.z * 2.3 + vJ.y * 9.0);
           float keep = min(uCut.x + jag + vJ.x, uCut.y + jag - vJ.x);
           if (keep < 0.0) discard;
           burnt = min(burnt, keep);
-          for (int i = 0; i < 4; i++) if (uHole[i].w > 0.0) {
+          for (int i = 0; i < 8; i++) if (uHole[i].w > 0.0) {
             float d = length((vJ - uHole[i].xyz) * vec3(1.0, 0.5, 1.0)) - uHole[i].w * (1.0 + 0.22 * sin(vJ.x * 9.0 + vJ.z * 4.0) * sin(vJ.z * 11.0 - vJ.x * 3.0));
             if (d < 0.0) discard;
             burnt = min(burnt, d);
@@ -6864,6 +6866,7 @@ function drawScreens() {
     x.fillStyle = colour; x.save(); x.translate(px, py);
     if (yaw === undefined) { x.beginPath(); x.arc(0, 0, 5, 0, 7); x.fill(); } else { x.rotate(-yaw); x.beginPath(); x.moveTo(0, -10); x.lineTo(7, 8); x.lineTo(-7, 8); x.fill(); }
     x.restore(); x.fillText(name, px, py + 22);
+    if (name === 'JET') { x.strokeStyle = colour; x.beginPath(); x.arc(px, py, 6 + (performance.now() / 50) % 18, 0, 7); x.stroke(); }
   }
   x.fillStyle = '#80ffc0'; x.fillText('N', 128, 16); radar.tex.needsUpdate = true;
   x = compassBar.x; x.clearRect(0, 0, 1024, 96); x.fillStyle = '#00100c90'; x.fillRect(0, 0, 1024, 96);
@@ -6883,7 +6886,7 @@ function launchJet(b2 = false, sr = false, kind) {
   ride2 = Object.assign(newJet(b2, sr, kind), { x: p.x, y: p.y, z: p.z, yaw: flight.yaw, pitch: 0, roll: 0, speed: air ? limit(flight.speed, 70, sr ? 204 : b2 ? 115 : 150) : 0, hp: 100, lock: 0, gun: 0, missile: 0, fire: false, view: new THREE.Matrix4() });
   ride2.g.position.copy(p);
   if (compassBar) mesh(new THREE.PlaneGeometry(0.5, 0.047), compassBar.m.material.clone(), ride2.g, 0, 0.66, -4.22);
-  if (radar) mesh(new THREE.PlaneGeometry(0.3, 0.3), radar.m.material, ride2.g, 0, 0.34, -4.34);
+  if (radar) { const [, x, y, w, h] = PANELS[kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')]?.parts.find((q) => q[0] === 'map' || q[0] === 'tv') || [0, -0.38, 0.28, 0.27, 0.27]; mesh(new THREE.PlaneGeometry(w, h), radar.m.material, ride2.g, x, y, -4.3); }
   rig.rotation.order = 'YXZ'; me.body.yaw = null;
   away = ride2.view; seat = null; climbed = false; holding[0] = holding[1] = null; rig.rotation.z = flip = 0;
   ride2.born = performance.now(); ride2.off = -new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
@@ -6978,9 +6981,9 @@ function crackCanopy(j) { // the canopy itself crazes, then bursts
 function hurtJet(d, pt) {
   if (!ride2) return;
   const i = [0, 1, 2, 3].includes(pt) ? pt : 0;
-  if (d <= 10 && Math.random() < 0.2) crackCanopy(ride2); // a cannon round in the glass
   const missile = d === 50;
   d *= ride2.kind === 'a10' ? 0.28 : ride2.b2 ? 0.4 : ride2.kind === 'su57' || ride2.sr ? 0.5 : 0.55;
+  d *= 1.25; // jets are a little less tough
   const old = ride2.parts[i];
   if (missile) { ride2.shake = 3.5; ride2.speed *= 0.6; }
   ride2.parts[i] = missile ? Math.max(Math.min(old, 30), old - d * 1.6) : Math.max(0, old - d * 1.6); clank();
@@ -6988,7 +6991,32 @@ function hurtJet(d, pt) {
   ride2.pull ||= Math.random() < 0.5 ? -0.8 : 0.8;
   if (ride2.hp <= 0) ride2.th = 0;
 }
-// flares pull every missile off their owner for good
+const flared = new Map();
+function wreck(j) { j.parts[1] = j.parts[2] = 0; j.th = 0; j.hp = Math.min(j.hp, 5); clank(); } // no wings: it spins down
+function blast(j, p, r) { // a ragged chunk out of the jet, with bits flying off
+  j.g.userData.hole[4 + (j.holes = (j.holes || 0) + 1) % 4].set(p[0], p[1], p[2], r);
+  const w = j.g.localToWorld(new THREE.Vector3(...p));
+  for (let i = 0; i < 40; i++) flames.emit(w.clone(), scatter(11), { life: 0.3 + Math.random() * 0.4, size: 0.8, color: [1, 0.55, 0.15], gravity: 0 });
+  for (let i = 0; i < 8; i++) { const g = mesh(new THREE.BoxGeometry(0.6, 0.08, 0.5), std(0x383d45, 0.2, 0.9), cityRoot); g.position.copy(cityRoot.worldToLocal(w.clone())); debris.push({ g, v: new THREE.Vector3().randomDirection().multiplyScalar(10) }); }
+}
+const beams = [];
+function railBeam(m) { // white core, blue sheath and rings
+  const a = new THREE.Vector3(...m.a), d = new THREE.Vector3(...m.b).sub(a), len = d.length(), g = new THREE.Group();
+  g.position.copy(a); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); cityRoot.add(g);
+  const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  for (const [r, c, o] of [[0.25, 0xffffff, 1], [0.7, 0x40a0ff, 0.7], [1.4, 0x1040ff, 0.3]]) mesh(new THREE.CylinderGeometry(r, r, len, 16, 1, true).rotateX(Math.PI / 2), glow(c, o), g, 0, 0, len / 2);
+  const ring = new THREE.TorusGeometry(1.2, 0.09, 6, 20), rm = glow(0x80d0ff, 0.8);
+  for (let z = 4; z < len; z += Math.max(6, len / 40)) mesh(ring, rm, g, 0, 0, z);
+  g.traverse((o) => { o.raycast = () => {}; });
+  beams.push({ g, t: 0.8 }); thud(90, 2, 1); beep(1800, 0.3, 0.6, 0, 'sawtooth', 60);
+}
+function onSkin(p, dir) { // where a round really meets the airliner, in plane coordinates
+  const d = dir.clone().normalize().transformDirection(cityRoot.matrixWorld), from = cityRoot.localToWorld(p.clone()).addScaledVector(d, -8), ray = new THREE.Raycaster(from, d, 0, 60);
+  ray.camera = camera;
+  const h = ray.intersectObject(planeRoot, true).find((x) => x.object.isMesh && x.object.visible && x.object.material.isMeshStandardMaterial && !x.object.userData.car);
+  return h && planeRoot.worldToLocal(h.point);
+}
+// flares pull missiles off their owner
 const flareList = [];
 const flareGlow = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -7030,6 +7058,7 @@ function dropFlares(k, remote) {
     flareList.push({ s, t: 3.5 + Math.random() * 1.5, v: scatter(12).add(ahead).add(new THREE.Vector3((i % 2 ? 1 : -1) * (8 + i), -3, 0).applyQuaternion((k === myNumber && ride2 ? ride2 : remoteJets.get(k))?.g.quaternion ?? new THREE.Quaternion())) });
   }
   for (const q of shots) if (q.key === k) { q.decoy = from.clone().add(scatter(30)).add(new THREE.Vector3(0, -25, 0)); q.key = -9; }
+  flared.set(k, now);
   thud(1800, 0.8, 0.8, 'bandpass');
   if (audio) for (let i = 0; i < 8; i++) { noise(audio.currentTime + i * 0.07, audio.destination, 'highpass', 2600, 0.5, 0.35); beep(520 - i * 25, 0.12, 0.09, i * 0.07, 'triangle', 90); }
 }
@@ -7123,9 +7152,9 @@ function jetMove(j, dt, L, R, dead, key) {
   const gliding = j.th < 0.05 && j.y > GROUND + 2, engine = 0.45 + 0.55 * j.parts[3] / 100, top = j.sr ? 204 : j.b2 ? 115 : 150;
   const push = gliding ? -0.6 : limit((j.th * top * engine - j.speed) * 0.35, -6, j.sr ? 17 : 12);
   j.speed = limit(j.speed + (push - Math.sin(j.pitch) * 8) * dt, 0, j.sr ? 230 : j.b2 ? 130 : 170);
-  const ix = limit(key('ArrowRight', 'ArrowLeft') + dead(R?.axes[2])), iy = limit(key('ArrowDown', 'ArrowUp') + dead(R?.axes[3]));
+  const ix = limit(key('ArrowRight', 'ArrowLeft') + dead(R?.axes[2])), iy = limit(key('ArrowDown', 'ArrowUp') + dead(R?.axes[3])), slow = j.b2 ? 0.75 : 1;
   const lift = limit((j.speed - 38) / 24, 0, 1);
-  j.sx = ease(j.sx || 0, ix, 5, dt); j.sy = ease(j.sy || 0, iy, 5, dt);
+  j.sx = ease(j.sx || 0, ix * slow, 5, dt); j.sy = ease(j.sy || 0, iy * slow, 5, dt);
   const q = (j.q ||= jetQ(j)), axis = (x, y, z) => new THREE.Vector3(x, y, z), turn = (v, a) => new THREE.Quaternion().setFromAxisAngle(v, a);
   const up = axis(0, 1, 0).applyQuaternion(q), right = axis(1, 0, 0).applyQuaternion(q);
   if (j.hp > 0) {
@@ -7189,7 +7218,7 @@ function jetRide(dt) {
   if (j.hp > 0 && j.bump <= 0 && j.speed > 5) { // collisions with the plane and other jets
     const other = [...remoteJets].find(([, r]) => !r.shield && r.g.position.distanceTo(at) < 7); // a jet that has just spawned can't hit you
     if (jetHits(at)) { j.bump = 1.5; hurtJet(60); const hitAt2 = at.clone().applyMatrix4(placeOf().invert()); hurtPlane(25); planeBlast(hitAt2, 1.15, true); explode3(at); q.setFromEuler(new THREE.Euler(0.4, j.yaw, -j.roll, 'YXZ')); }
-    else if (other) { j.bump = 1.5; hurtJet(60); send({ t: 'jethit', to: other[0], d: 60 }); explode3(at); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -1.2)); }
+    else if (other) { j.bump = 1.5; wreck(j); send({ t: 'gouge', k: other[0], ram: true }); explode3(at); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -1.2)); }
   }
   jetDamage(j, j.hp, dt);
   if (keys.KeyB || R?.buttons[5]?.pressed) dropFlares(myNumber);
@@ -7197,7 +7226,7 @@ function jetRide(dt) {
   for (const b of j.g.userData.burn) b.visible = j.speed > 5;
   const targets = [...[...remoteJets].filter(([, r]) => !r.shield).map(([k, r]) => ({ key: k, p: r.g.position }))];
   const off = (t) => nose.angleTo(t.p.clone().sub(at));
-  const t = targets.filter((t) => off(t) < 0.3 && sight(at, t.p) && at.distanceTo(t.p) < (j.b2 ? 9000 : 4000)).sort((a, b) => off(a) - off(b))[0];
+  const t = targets.filter((t) => performance.now() - (j.born ?? -1e5) > 6000 && off(t) < 0.3 && sight(at, t.p) && at.distanceTo(t.p) < (j.b2 ? 9000 : 4000)).sort((a, b) => off(a) - off(b))[0];
   j.lock = t && t.key === j.key ? j.lock + dt : 0; j.key = t?.key;
   const need = j.sr ? 1.5 : 3, locked = j.lock > need; // seconds to lock
   if (t && j.hp > 0 && (j.ping = (j.ping || 0) - dt) <= 0) { j.ping = locked ? 0.11 : 0.45 - 0.3 * j.lock / need; beep(locked ? 1900 : 1100 + j.lock / need * 450, 0.15, locked ? 0.08 : 0.1); }
@@ -7219,15 +7248,24 @@ function jetRide(dt) {
   const trigger = !!keys.KeyF || (L?.buttons[0]?.value ?? 0) > 0.5, click = trigger && !j.trigWas, a10 = j.kind === 'a10';
   j.trigWas = trigger;
   if (!locked) j.salvo = 0;
-  if (locked && (a10 ? click : trigger && j.missile <= 0)) {
+  if (j.kind !== 'su57' && locked && (a10 ? click : trigger && j.missile <= 0)) {
     j.missile = 4;
-    if (a10 && ++j.salvo >= 4) { j.lock = 0; j.salvo = 0; } // all four gone: lock again
+    if (a10 && ++j.salvo >= 2) { j.lock = 0; j.salvo = 0; } // both gone: lock again
     for (const x of j.kind === 'su57' ? [-5.3, 5.3] : [(j.side = -(j.side || 1)) * 3]) {
       const from = at.clone().add(new THREE.Vector3(x, -1, 0).applyQuaternion(q));
       fireMissile(from, nose, t.key, j.speed, true, j.b2 ? 28 : 20);
       if (peer) send({ t: 'msl', k: t.key, v: j.speed, s: [...from.toArray(), ...nose.toArray()] });
     }
   }
+  const aBtn = !!keys.KeyG || !!R?.buttons[4]?.pressed;
+  if (aBtn && !j.aWas && locked && !j.kind && !j.sr && !j.b2 && performance.now() > (j.railAt || 0)) {
+    j.railAt = performance.now() + 6000;
+    const m = { t: 'rail', k: t.key, a: at.clone().addScaledVector(nose, 9).toArray(), b: t.p.toArray() };
+    railBeam(m); send(m);
+    const r = remoteJets.get(t.key), hole = [Math.random() < 0.5 ? -2 : 2, 0, 1 + Math.random() * 2];
+    if (r) { blast(r, hole, 1.7); send({ t: 'gouge', k: t.key, p: hole, r: 1.7 }); damageTarget(t.key, 50, hole[0] < 0 ? 1 : 2); }
+  }
+  j.aWas = aBtn;
   cityRoot.updateMatrixWorld(true);
   const eye = j.g.localToWorld(new THREE.Vector3(0, 1.08, -2.9));
   rig.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(UP, j.off)); rig.updateMatrixWorld(true); camera.getWorldPosition(head); shift(eye.x - head.x, eye.y - head.y, eye.z - head.z);
@@ -7378,7 +7416,8 @@ function updateJets(dt) {
   if (!matted) mattePlane();
   sunGlare();
   jetNoise(dt); updateFlares(dt); rotors(dt);
-  for (const j of jets) for (const b of j.g.userData.burn) b.scale.set(1, 1, 0.85 + Math.random() * 0.3);
+  for (let i = beams.length - 1; i >= 0; i--) { const b = beams[i]; b.g.scale.x = b.g.scale.y = Math.max(0.05, b.t / 0.8); if ((b.t -= dt) <= 0) { b.g.removeFromParent(); b.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); beams.splice(i, 1); } }
+  for (const j of jets) for (const b of j.g.userData.burn) { const k = j.sr ? 1 : 1.5; b.scale.set(k, k, (0.85 + Math.random() * 0.3) * (j.sr ? 1 : 1.8)); }
   for (const j of jets) { j.whirl = ease(j.whirl || 0, performance.now() / 1000 - (j.lastShot || -9) < 0.15 ? 28 : 0, 6, dt); for (const s of j.g.userData.spinners) s.rotation.z += j.whirl * dt; for (const f of j.g.children) if (f.userData.fan) f.rotation.z += f.userData.fan * (6 + (j.speed ?? j.vel?.length() ?? 0) * 0.12) * dt; }
   const low = performance.now() / 1000;
   for (const j of jets) {
@@ -7410,6 +7449,7 @@ function updateJets(dt) {
   }
   for (let i = shots.length - 1; i >= 0; i--) {
     const q = shots[i], goal = q.key === -9 ? q.decoy : q.key === -1 ? toWorld(new THREE.Vector3(0, 2, 8)) : q.key === myNumber && !q.mine ? ride2 && ride2.g.position : remoteJets.get(q.key)?.g.position;
+    if (q.key >= 0 && goal && performance.now() / 1000 - (flared.get(q.key) ?? -9) < 4) { q.decoy = goal.clone().add(scatter(30)).add(new THREE.Vector3(0, -45, 0)); q.key = -9; continue; }
     q.blind = goal && !sight(q.m.position, goal) ? (q.blind || 0) + dt : 0;
     if (q.blind > 0.25 && q.key !== -9) q.key = -8; // lost behind a hill: flies on straight
     q.life -= dt;
@@ -7424,8 +7464,9 @@ function updateJets(dt) {
     for (let k = 0; k < 2; k++) puffs.emit(tail.clone(), scatter(0.8), { life: 2.2, size: 0.7, grow: 3.5, color: [0.75, 0.75, 0.78], a: 0.45, drag: 1 });
     if (hit || wall || q.life <= 0) {
       explode3(q.m.position);
-      if (hit && q.key === -1) planeBlast(q.m.position.clone().applyMatrix4(placeOf().invert()), 1.15);
-      if (hit && q.mine) { const r = remoteJets.get(q.key); damageTarget(q.key, q.key === -1 ? 25 : 50, r && partOf(r, q.m.position, true)); }
+      if (hit && q.key === -1) { const h = onSkin(q.m.position, q.v); if (h) planeBlast(h, 1.15); }
+      if (hit && q.mine && q.key >= -1) { const r = remoteJets.get(q.key); damageTarget(q.key, q.key === -1 ? 25 : 50, r && partOf(r, q.m.position, true));
+        if (r) { const l = r.g.worldToLocal(cityRoot.localToWorld(q.m.position.clone())), h = [limit(l.x, -4, 4), 0, limit(l.z, -6, 5)]; blast(r, h, 1.8); send({ t: 'gouge', k: q.key, p: h, r: 1.8 }); } }
       q.m.removeFromParent(); shots.splice(i, 1);
     }
   }
@@ -7442,8 +7483,11 @@ function updateJets(dt) {
         if (performance.now() > (updateJets.whiz || 0)) { updateJets.whiz = performance.now() + 90; beep(2400, 0.12, 0.18, 0, 'sine', 500); thud(3200, 0.8, 0.15, 'bandpass'); }
       }
       if (!b.mine) continue;
-      if (!b.turret && jetHits(b.m.position)) { hit = true; damageTarget(-1, 0.2); if ((b.n = (planeHits = (planeHits + 1) % 8)) === 0) planeBlast(b.m.position.clone().applyMatrix4(placeOf().invert()), 0.3, true); }
-      else for (const [key, r] of remoteJets) { const c = new THREE.Line3(prev, b.m.position).closestPointToPoint(r.g.position, true, new THREE.Vector3()); if (c.distanceTo(r.g.position) < (r.b2 ? 9 : 5.5)) { hit = true; damageTarget(key, 4, partOf(r, c)); break; } }
+      if (!b.turret && jetHits(b.m.position)) { hit = true; damageTarget(-1, 0.2); if ((b.n = (planeHits = (planeHits + 1) % 3)) === 0) { const h = onSkin(b.m.position, b.v); if (h) planeBlast(h, 0.3, true); } }
+      else for (const [key, r] of remoteJets) { const c = new THREE.Line3(prev, b.m.position).closestPointToPoint(r.g.position, true, new THREE.Vector3()); if (c.distanceTo(r.g.position) < (r.b2 ? 9 : 5.5)) { hit = true; damageTarget(key, 4, partOf(r, c));
+        const a = r.g.worldToLocal(cityRoot.localToWorld(prev.clone())), d = r.g.worldToLocal(cityRoot.localToWorld(b.m.position.clone())).sub(a).normalize();
+        for (let n = 0; n < 200; n++, a.addScaledVector(d, 0.15)) if (Math.abs(a.x) < 0.55 && a.y > 0.8 && a.y < 1.65 && a.z > -5 && a.z < -1.5) { send({ t: 'gouge', k: key, glass: true }); crackCanopy(r); break; }
+        break; } }
     }
     if (hit) { const w = cityRoot.localToWorld(b.m.position.clone()); for (let n = 0; n < 6; n++) flames.emit(w.clone(), scatter(9), { life: 0.25, size: 0.7, color: [1, 0.7, 0.3], gravity: 0 }); }
     if ((b.life -= dt) <= 0 || hit) { b.m.removeFromParent(); slugs.splice(i, 1); }
