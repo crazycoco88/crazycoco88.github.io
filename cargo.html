@@ -4458,7 +4458,7 @@ const grips = [0, 1].map((i) => {
 });
 
 // ---------- Networking: the host relays everyone's poses ----------
-let peer, hostConn, isHost = false, myNumber = 0, sendTimer = 0;
+let peer, hostConn, isHost = false, myNumber = 0, sendTimer = 0, jetSeq = 0;
 const conns = new Map(), others = new Map();
 const $ = (id) => document.getElementById(id);
 const say = (s) => { $('status').textContent = s; };
@@ -4489,9 +4489,13 @@ function respawn() {
   Object.assign(me, { hp: 100, ragdoll: null, safe: 3, hit: null });
   me.body.yaw = null;
 }
+const STATE = new Set(['pose', 'jet', 'fly', 'zoo', 'car', 'tur']); // repeated many times a second, so safe to skip
+function post(c, m) {
+  if (c?.open && !(STATE.has(m.t) && c.dataChannel?.bufferedAmount > 32768)) c.send(m);
+}
 function send(m) {
-  if (isHost) { m.id = 'host'; for (const c of conns.values()) if (c.open) c.send(m); }
-  else if (hostConn?.open) hostConn.send(m);
+  if (isHost) { m.id = 'host'; for (const c of conns.values()) post(c, m); }
+  else post(hostConn, m);
 }
 function drop(id) {
   const o = others.get(id);
@@ -4506,7 +4510,7 @@ function receive(m) {
   if (m?.t === 'zoo') { if (!isHost && Array.isArray(m.a)) m.a.forEach((v, i) => { if (zoo[i] && nums(v, 4)) [zoo[i].x, zoo[i].z, zoo[i].yaw, zoo[i].hp] = v; }); return; }
   if (m?.t === 'zhit') { if (Number.isInteger(m.n) && Number.isInteger(m.i) && nums(m.at, 3) && Number.isFinite(m.d)) zooWound(m.n, m.i, m.at, m.d); return; }
   if (m?.t === 'sweep') { sweep(); return; }
-  if (m?.t === 'claim') { if (m.k === myNumber && parked) { dropJet(parked); parked = null; } return; }
+  if (m?.t === 'claim') { if (m.k % 10 === myNumber && parked) { dropJet(parked); parked = null; } const r = remoteJets.get(m.k); if (r) { dropJet(r); remoteJets.delete(m.k); } return; }
   if (m?.t === 'c4') { if (typeof m.id === 'string') blowC4(m.id); return; }
   if (m?.t === 'tur') { if (nums(m.a, 2) && !gunner) { turretGun.rotation.set(m.a[0], m.a[1], 0, 'YXZ'); if (m.f) turretFire(false); } return; }
   if (m?.t === 'boom') { if (nums(m.p, 3) && Number.isFinite(m.s)) planeBlast(new THREE.Vector3(...m.p), Math.min(1.2, m.s)); return; }
@@ -4594,7 +4598,7 @@ $('host').onclick = async () => {
       if (!['pose', 'shot', 'hit', 'drop', 'pick', 'glass', 'fly', 'dummy', 'doors', 'car', 'bash', 'jet', 'jets', 'jethit', 'msl', 'flare', 'zoo', 'zhit', 'boom', 'claim', 'c4', 'tur', 'sweep'].includes(m?.t)) return;
       m.id = c.peer; m.n = c.number;
       receive(m);
-      for (const [id, other] of conns) if (id !== c.peer && other.open) other.send(m);
+      for (const [id, other] of conns) if (id !== c.peer) post(other, m);
     });
     c.on('close', () => {
       drop(c.peer);
@@ -6812,7 +6816,10 @@ function warmJets() { // build, upload and compile each jet type under the groun
   warmFrames--;
   for (const g of warmed) { g.visible = warmFrames > 0; g.traverse((o) => { o.frustumCulled = false; o.raycast = () => {}; if (o !== g) o.visible = true; }); }
 }
-function dropJet(j) { j.trails?.forEach((t) => { t.m.removeFromParent(); t.m.geometry.dispose(); t.m.material.dispose(); }); j.trails = null; if (j === ride2) rig.rotation.set(0, j.yaw + j.off, 0); j.g.removeFromParent(); jets.splice(jets.indexOf(j), 1); }
+function dropJet(j) { j.trails?.forEach((t) => { t.m.removeFromParent(); t.m.geometry.dispose(); t.m.material.dispose(); }); j.trails = null; if (j === ride2) rig.rotation.set(0, j.yaw + j.off, 0); j.g.removeFromParent(); jets.splice(jets.indexOf(j), 1); freeJet(j.g); }
+function freeJet(g) { // give the graphics memory back; textures are shared between jets and stay
+  g.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [].concat(o.material)) m.dispose(); });
+}
 function jetScreen(w, h, pw, ph, parent, glow) {
   const c = document.createElement('canvas'); c.width = pw; c.height = ph;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -7296,9 +7303,19 @@ function fireMissile(from, dir, key, speed, mine, life = 28) {
 }
 const jetHits = (p) => { const l = p.clone().applyMatrix4(placeOf().invert()); return (Math.abs(l.x) < 4.5 && Math.abs(l.y - 2) < 4 && l.z > -24 && l.z < 50) || (Math.abs(l.x) < 22 && Math.abs(l.y - 4.5) < 1.5 && Math.abs(l.z) < 5); };
 function receiveJet(m) {
-  let r = remoteJets.get(m.k);
-  if (r && (r.b2 !== !!m.b2 || r.sr !== !!m.sr || r.kind !== m.kn)) { dropJet(r); r = null; }
-  if (!r) remoteJets.set(m.k, r = newJet(!!m.b2, !!m.sr, ['a10', 'su57'].includes(m.kn) ? m.kn : undefined));
+  // an owner has at most one flown jet (key k) and one parked jet (key k + 10)
+  const key = m.k + (m.pk ? 10 : 0), other = m.k + (m.pk ? 0 : 10), kind = ['a10', 'su57'].includes(m.kn) ? m.kn : undefined; // the network turns "no kind" into null
+  const same = (j) => j.b2 === !!m.b2 && j.sr === !!m.sr && j.kind === kind;
+  let r = remoteJets.get(key);
+  const o = remoteJets.get(other);
+  if (o && !m.two) { // they climbed out of it, or back in: keep the model that is already built
+    remoteJets.delete(other);
+    if (!r && same(o)) { remoteJets.set(key, r = o); r.sq = undefined; } else dropJet(o);
+  }
+  if (r && m.sq <= r.sq) return; // a late packet, older than what we have
+  if (r && !same(r)) { dropJet(r); r = null; }
+  if (!r) remoteJets.set(key, r = newJet(!!m.b2, !!m.sr, kind));
+  r.sq = m.sq;
   if (Array.isArray(m.pt) && m.pt.length === 4 && m.pt.every(Number.isFinite)) r.parts = m.pt;
   const [x, y, z, yaw, pitch, roll] = m.s;
   const next = new THREE.Vector3(x, y, z);
@@ -7362,8 +7379,8 @@ function updateJets(dt) {
   waterT.value = low; fallTex.offset.y = (low * 0.9) % 1;
   for (let i = blasts.length - 1; i >= 0; i--) { const b = blasts[i]; b.t -= dt; b.v.material.uniforms.power.value = Math.min(1, b.t / 2); b.v.scale.setScalar(1 + (3 - b.t) * 0.3); if (b.t <= 0) { b.v.removeFromParent(); blasts.splice(i, 1); } }
   for (const [k, r] of remoteJets) {
-    if ((r.age += dt) > 1) { dropJet(r); remoteJets.delete(k); continue; }
-    r.at.addScaledVector(r.vel, dt);
+    if ((r.age += dt) > 4) { dropJet(r); remoteJets.delete(k); continue; } // a short stall must not delete and rebuild the jet
+    if (r.age < 0.5) r.at.addScaledVector(r.vel, dt);
     if (r.g.position.distanceTo(r.at) > 80) r.g.position.copy(r.at);
     r.g.position.lerp(r.at, Math.min(1, 12 * dt)); r.g.quaternion.slerp(r.q, Math.min(1, 12 * dt));
     if (r.fire) tracer(r);
@@ -7565,8 +7582,8 @@ renderer.setAnimationLoop(guard(() => {
   if (sendTimer <= 0 && peer) {
     sendTimer = 1 / 20;
     if (isHost && ++doorTick % 20 === 0) { sendDoors(); send({ t: 'jets', h: jetHurt }); }
-    if (ride2) send({ t: 'jet', k: myNumber, s: [ride2.x, ride2.y, ride2.z, ride2.yaw, ride2.pitch, ride2.roll], f: ride2.fire, h: ride2.hp, b2: ride2.b2, sr: ride2.sr, kn: ride2.kind, va: ride2.air, ns: performance.now() - (ride2.born ?? -1e5) < 10000, pt: ride2.parts, l: ride2.lock > 0 ? ride2.key : null, lt: ride2.lock * (ride2.sr ? 2 : 1) });
-    if (parked) send({ t: 'jet', k: myNumber, s: [parked.x, parked.y, parked.z, parked.yaw, 0, 0], f: false, h: parked.hp, b2: parked.b2, sr: parked.sr, kn: parked.kind, pt: parked.parts, pk: true });
+    if (ride2) send({ t: 'jet', k: myNumber, sq: ++jetSeq, two: !!parked, s: [ride2.x, ride2.y, ride2.z, ride2.yaw, ride2.pitch, ride2.roll], f: ride2.fire, h: ride2.hp, b2: ride2.b2, sr: ride2.sr, kn: ride2.kind, va: ride2.air, ns: performance.now() - (ride2.born ?? -1e5) < 10000, pt: ride2.parts, l: ride2.lock > 0 ? ride2.key : null, lt: ride2.lock * (ride2.sr ? 2 : 1) });
+    if (parked) send({ t: 'jet', k: myNumber, sq: ++jetSeq, two: !!ride2, s: [parked.x, parked.y, parked.z, parked.yaw, 0, 0], f: false, h: parked.hp, b2: parked.b2, sr: parked.sr, kn: parked.kind, pt: parked.parts, pk: true });
     send({ t: 'pose', n: myNumber, d: inPlane([...pose.head.toArray(), ...pose.headQ.toArray(),
       ...pose.hands.flatMap((h) => [...h.p.toArray(), ...h.q.toArray()]), pose.floor, me.hp, equipped, ...pose.hands[0].c, ...pose.hands[1].c, pose.two ? 1 : 0, pose.crawl ? 1 : 0, ...pose.hold]) });
     if (driving || (isHost && carBusy <= 0 && doorTick % 20 === 10)) send(carState());
