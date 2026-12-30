@@ -6680,7 +6680,7 @@ function consoleArt(seed, paint, ink) { // switch panels, knobs, guarded toggles
   });
 }
 const cockpitArt = {};
-function outfit(g, type) {
+function outfit(g, type, lite) { // lite: another player's jet gets its canopy but no cockpit fittings, to save memory and build time
   const p = PANELS[type], art = (cockpitArt[type] ||= { panel: panelArt(type), console: consoleArt(3 + type.length, p.wall, p.ink), wall: consoleArt(11 + type.charCodeAt(0), p.wall, p.ink) });
   const kit = new THREE.Group(); kit.userData.burn = []; g.add(kit);
   const paint = std({ a10: 0x59635c, su57: 0x1f6f76, jet: 0x2b3038, b2: 0x30343a, sr: 0x22242a }[type], 0.6, 0.2);
@@ -6688,6 +6688,7 @@ function outfit(g, type) {
   liner.side = THREE.DoubleSide;
   kit.userData.paint = std(type === 'sr' ? 0x101217 : type === 'b2' ? 0x0d0f14 : type === 'a10' ? 0x2b3036 : 0x161a20, 0.3, 0.8);
   canopy(g, type, kit, black, metal, liner);
+  if (lite) { merge(kit); kit.traverse((o) => { o.raycast = () => {}; }); return; }
   const add = (geo, m, x = 0, y = 0, z = 0, parent = kit) => mesh(geo, m, parent, x, y, z);
   const box = (w, h, d, m, x, y, z, parent) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, parent);
   const soft = (w, h, d, m, x, y, z, parent) => add(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.3), m, x, y, z, parent);
@@ -6783,7 +6784,7 @@ function outfit(g, type) {
   painted.forEach((m) => kit.add(m));
   kit.traverse((o) => { o.raycast = () => {}; });
 }
-function newJet(b2 = false, sr = false, kind) { const g = kind === 'a10' ? buildA10() : kind === 'su57' ? buildSU57() : sr ? buildSR71() : b2 ? buildB2() : buildJet(); decorate(g, kind ? kind : sr ? 'sr' : b2 ? 'b2' : 'jet'); jetHoles(g); addFlaps(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); addPhoto(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); addFans(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); outfit(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); g.traverse((o) => { o.userData.soft = true; });
+function newJet(b2 = false, sr = false, kind, lite) { const g = kind === 'a10' ? buildA10() : kind === 'su57' ? buildSU57() : sr ? buildSR71() : b2 ? buildB2() : buildJet(); decorate(g, kind ? kind : sr ? 'sr' : b2 ? 'b2' : 'jet'); jetHoles(g); addFlaps(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); if (!lite) addPhoto(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); addFans(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet')); outfit(g, kind || (sr ? 'sr' : b2 ? 'b2' : 'jet'), lite); g.traverse((o) => { o.userData.soft = true; });
   for (const size of [1.3]) { for (const f of sr ? g.userData.flash.children : [g.userData.flash]) { const glow = new THREE.Sprite(flareGlow); glow.scale.setScalar(size); glow.raycast = () => {}; f.add(glow); } } cityRoot.add(g); g.add(airStreaks()); const j = { g, b2, sr, kind, parts: [100, 100, 100, 100] }; jets.push(j); return j; }
 const FANS = { jet: [[1.05, -0.35, -1.23, 0.39]], a10: [[1.55, 0.75, 1.95, 0.5]], su57: [[1.75, -0.9, -1.04, 0.41]], sr: [[3.7, -0.08, -0.06, 0.55]], b2: [[2.25, 0.22, -1.43, 0.14], [2.95, 0.22, -1.43, 0.14]] };
 function addFans(g, type) {
@@ -6807,6 +6808,7 @@ function plumbing(g, x, y, z0, z1, r, metal, dark) { // ribs, bolts, pipes and n
 }
 let warmFrames = 4, warmed = null;
 function warmJets() { // build, upload and compile each jet type under the ground
+  if (warmed === 'done') { warmFrames = 0; return; } // don't rebuild them on a second VR session
   warmed ||= [];
   const list = [[], [true], [false, true], [false, false, 'a10'], [false, false, 'su57']];
   if (warmed.length < list.length) {
@@ -6815,6 +6817,10 @@ function warmJets() { // build, upload and compile each jet type under the groun
   }
   warmFrames--;
   for (const g of warmed) { g.visible = warmFrames > 0; g.traverse((o) => { o.frustumCulled = false; o.raycast = () => {}; if (o !== g) o.visible = true; }); }
+  if (warmFrames > 0 || !renderer.xr.isPresenting) return; // outside VR, keep them: entering VR warms them up again
+  // shaders and pictures are ready: throw the warm-up jets away (their materials stay, so the shaders do too)
+  for (const g of warmed) { g.removeFromParent(); g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+  warmed = 'done'; warmFrames = 0;
 }
 function dropJet(j) { j.trails?.forEach((t) => { t.m.removeFromParent(); t.m.geometry.dispose(); t.m.material.dispose(); }); j.trails = null; if (j === ride2) rig.rotation.set(0, j.yaw + j.off, 0); j.g.removeFromParent(); jets.splice(jets.indexOf(j), 1); freeJet(j.g); }
 function freeJet(g) { // give the graphics memory back; textures are shared between jets and stay
@@ -7181,7 +7187,7 @@ function jetRide(dt) {
   if (crashed) { explode3(at); leaveJet(); respawn(); return true; }
   j.bump = (j.bump || 0) - dt;
   if (j.hp > 0 && j.bump <= 0 && j.speed > 5) { // collisions with the plane and other jets
-    const other = [...remoteJets].find(([, r]) => r.g.position.distanceTo(at) < 7);
+    const other = [...remoteJets].find(([, r]) => !r.shield && r.g.position.distanceTo(at) < 7); // a jet that has just spawned can't hit you
     if (jetHits(at)) { j.bump = 1.5; hurtJet(60); const hitAt2 = at.clone().applyMatrix4(placeOf().invert()); hurtPlane(25); planeBlast(hitAt2, 1.15, true); explode3(at); q.setFromEuler(new THREE.Euler(0.4, j.yaw, -j.roll, 'YXZ')); }
     else if (other) { j.bump = 1.5; hurtJet(60); send({ t: 'jethit', to: other[0], d: 60 }); explode3(at); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -1.2)); }
   }
@@ -7302,6 +7308,22 @@ function fireMissile(from, dir, key, speed, mine, life = 28) {
   thud(700, 1.4, 1.6, 'bandpass'); thud(180, 1.5, 0.5);
 }
 const jetHits = (p) => { const l = p.clone().applyMatrix4(placeOf().invert()); return (Math.abs(l.x) < 4.5 && Math.abs(l.y - 2) < 4 && l.z > -24 && l.z < 50) || (Math.abs(l.x) < 22 && Math.abs(l.y - 4.5) < 1.5 && Math.abs(l.z) < 5); };
+// ---------- freeze report: remembers how far the game got after another player's jet appeared ----------
+let watch = null;
+function note(text) { try { localStorage.setItem('cargoFreeze', text); } catch {} }
+function watchFrame() {
+  if (!watch) return;
+  const now = performance.now(), i = renderer.info;
+  watch.worst = Math.max(watch.worst, now - watch.last); watch.last = now; watch.frames++;
+  if (watch.frames !== 1 && watch.frames !== 3 && now < watch.next) return;
+  watch.next = now + 500;
+  note(`built ${watch.built}ms, frames ${watch.frames}, ${((now - watch.from) / 1000).toFixed(1)}s after, worst ${Math.round(watch.worst)}ms, draws ${i.render.calls}, tris ${i.render.triangles}, geo ${i.memory.geometries}, tex ${i.memory.textures}, in jet ${!!ride2}${shownError ? ', error ' + shownError : ''}`);
+  if (now - watch.from > 20000) watch = null;
+}
+try {
+  const last = localStorage.getItem('cargoFreeze');
+  if (last) { const d = document.createElement('div'); d.textContent = 'Freeze report: ' + last; d.style.cssText = 'font:14px monospace;margin-top:8px;user-select:text'; document.getElementById('menu').append(d); }
+} catch {}
 function receiveJet(m) {
   // an owner has at most one flown jet (key k) and one parked jet (key k + 10)
   const key = m.k + (m.pk ? 10 : 0), other = m.k + (m.pk ? 0 : 10), kind = ['a10', 'su57'].includes(m.kn) ? m.kn : undefined; // the network turns "no kind" into null
@@ -7314,7 +7336,7 @@ function receiveJet(m) {
   }
   if (r && m.sq <= r.sq) return; // a late packet, older than what we have
   if (r && !same(r)) { dropJet(r); r = null; }
-  if (!r) remoteJets.set(key, r = newJet(!!m.b2, !!m.sr, kind));
+  if (!r) { const from = performance.now(); note('stopped while building their jet ' + (kind || (m.sr ? 'sr' : m.b2 ? 'b2' : 'fighter'))); remoteJets.set(key, r = newJet(!!m.b2, !!m.sr, kind, true)); r.g.position.fromArray(m.s); const now = performance.now(); watch = { from: now, last: now, next: 0, worst: 0, frames: 0, built: Math.round(now - from) }; note(`built ${watch.built}ms but no frame was drawn`); } // never leave it at the map centre, even for one frame
   r.sq = m.sq;
   if (Array.isArray(m.pt) && m.pt.length === 4 && m.pt.every(Number.isFinite)) r.parts = m.pt;
   const [x, y, z, yaw, pitch, roll] = m.s;
@@ -7524,6 +7546,7 @@ function reportError(e) {
 const guard = (frame) => (...args) => { try { frame(...args); } catch (e) { reportError(e); } };
 renderer.setAnimationLoop(guard(() => {
   frameNo++;
+  watchFrame();
   if (warmFrames > 0) warmJets();
   if (woundQueue.length) placeWound(...woundQueue.shift());
   const dt = Math.min(clock.getDelta(), 0.05);
