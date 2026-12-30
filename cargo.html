@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="menu">
-  <b>Cargo Chaos VR</b> <small>version 21</small>
+  <b>Cargo Chaos VR</b> <small>version 22</small>
   <div><button id="host">Host game</button></div>
   <div><input id="code" maxlength="5" placeholder="CODE"> <button id="join">Join</button></div>
   <div id="status">Host or join, then tap Enter VR.</div>
@@ -3544,8 +3544,6 @@ function particleSystem(max, blending, soft = false) {
     update(dt) {
       list.forEach((q, i) => {
         q.life -= dt; q.age = (q.age || 0) + dt;
-    q.blind = goal && !sight(q.m.position, goal) ? (q.blind || 0) + dt : 0;
-    if (q.blind > 0.25 && q.key !== -9) q.key = -8; // lost behind a hill: flies on straight
         if (q.life <= 0) { size[i] = 0; return; }
         q.v.multiplyScalar(Math.exp(-q.drag * dt));
         q.v.y -= q.gravity * dt;
@@ -7062,6 +7060,8 @@ function updateJets(dt) {
   }
   for (let i = shots.length - 1; i >= 0; i--) {
     const q = shots[i], goal = q.key === -9 ? q.decoy : q.key === -1 ? toWorld(new THREE.Vector3(0, 2, 8)) : q.key === myNumber && !q.mine ? ride2 && ride2.g.position : remoteJets.get(q.key)?.g.position;
+    q.blind = goal && !sight(q.m.position, goal) ? (q.blind || 0) + dt : 0;
+    if (q.blind > 0.25 && q.key !== -9) q.key = -8; // lost behind a hill: flies on straight
     q.life -= dt;
     const speed = Math.min(420, q.v.length() + 220 * dt), dir = q.v.clone().normalize();
     if (goal) { const want = goal.clone().sub(q.m.position).normalize(), a = dir.angleTo(want); if (a > 1e-3) dir.lerp(want, Math.min(1, 2.6 * dt / a)).normalize(); }
